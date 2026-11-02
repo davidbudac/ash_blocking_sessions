@@ -1658,7 +1658,8 @@ SELECT a.*
                    : fade ? Object.assign({ color, opacity: 0.25 }, n.agg ? AGG_BORDER : {})
                    : n.agg ? Object.assign({ color }, AGG_BORDER) : { color },
           label: Object.assign(TD ? { show: true, fontSize: 10, position: hasKids ? 'right' : 'bottom', width: HGAP - 14, overflow: 'truncate' }
-                                  : { show: true, fontSize: 10, position: hasKids ? 'left' : 'right' },
+                                  // A mid-chain node's left label would sit on its blocker's node.
+                                  : { show: true, fontSize: 10, position: !hasKids ? 'right' : parentOf.has(n.id) ? 'top' : 'left' },
                                n.agg ? { formatter: aggLabel(aggName, n.members.length), rich: AGG_RICH } : {},
                                fade ? { color: '#c5ccd3' } : {}),
           ...(n.agg ? {} : { category }),
