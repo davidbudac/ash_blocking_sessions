@@ -551,6 +551,72 @@ SELECT a.*
     // kept across sample-stepping so a drill-in survives stepping.
     const expandedGroups = new Set();
 
+    // ----- Selection bus (linked lanes + stable graph, step 1) -----
+    // One object for the selection the planned linked views share
+    // (design/wait-chain-views/linked/HANDOFF.md). For now it only MIRRORS the existing
+    // state: applySelection() writes t/root, computeSearch() writes search/matches,
+    // rebuildScope() resets the rest, and `expanded` IS expandedGroups. Later steps make the
+    // views write and listen through it. Times are sample_time ms (like selectedT); range is
+    // [ms, ms]. set() emits only real changes (hover/range compared by value); listeners get
+    // (changed, source).
+    const LINK_TH = Object.freeze({ RELEASE_MIN: 5, ABANDON_MIN: 3, IDLE_MIN: 6, IDLE_SHARE: 0.8,
+      GROUP_MIN: 3, RUN_GAP: 2, MAX_CHAINS: 24, LANE_BUDGET: 34 });
+    const SEL = (function () {
+      const state = { t: null, root: null, chain: null, focus: null, hover: null, range: null, compare: null,
+        expanded: expandedGroups, collapsed: new Set(), search: '', matches: null };
+      const listeners = [];
+      function same(k, a, b) {
+        if (a === b) return true;
+        if (a == null || b == null) return false;
+        if (k === 'hover') return a.k === b.k && a.t === b.t;
+        if (k === 'range') return a[0] === b[0] && a[1] === b[1];
+        return false;
+      }
+      function emit(changed, src) {
+        listeners.slice().forEach(fn => { try { fn(changed, src); } catch (e) { if (typeof console !== 'undefined') console.error('selection listener', e); } });
+      }
+      return {
+        state: state,
+        set(patch, src) {
+          const changed = {};
+          Object.keys(patch).forEach(k => { if (!same(k, state[k], patch[k])) { state[k] = patch[k]; changed[k] = true; } });
+          if (Object.keys(changed).length) emit(changed, src);
+        },
+        toggle(name, id, src) {
+          const set = state[name]; if (set.has(id)) set.delete(id); else set.add(id);
+          const changed = {}; changed[name] = true; emit(changed, src);
+        },
+        on(fn) { listeners.push(fn); return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); }; },
+        // Esc order for the linked views: compare, then pinned session, then chain, then range.
+        clearOne(src) {
+          const order = ['compare', 'focus', 'chain', 'range'];
+          for (let n = 0; n < order.length; n++) {
+            if (state[order[n]] != null) { const p = {}; p[order[n]] = null; this.set(p, src); return order[n]; }
+          }
+          return null;
+        },
+        // Scope changed: chain/group ids and samples are no longer valid.
+        reset(src) {
+          state.collapsed.clear();
+          this.set({ t: null, root: null, chain: null, focus: null, hover: null, range: null, compare: null }, src);
+        }
+      };
+    })();
+    let _linked = null;
+    const EMPTY_LINKED = Object.freeze({ N: 0, units: [], chains: [], chainById: new Map(), chainOf: () => null,
+      chainTree: () => null, forest: () => ({ items: [], other: null, nodeOf: new Map() }), defaultCollapsed: () => new Set(),
+      waitRuns: () => [], waitEpisodes: () => [], ageAt: () => ({ lo: 0, hi: null }), releases: () => [],
+      rootAt: () => null, pathUp: () => [], subtree: () => new Set(), relatives: () => ({ up: new Set(), down: new Set() }),
+      holderActivityAt: () => null, countNodes: () => 0, flatten: () => [] });
+    // Built lazily from the scoped `data`; rebuildScope() drops it.
+    function linkedModel() {
+      if (!data.length) return EMPTY_LINKED;
+      if (!_linked) _linked = buildLinkedModel();
+      return _linked;
+    }
+    // Read-only hook for the linked views and the offline harness (tests/linked.test.cjs).
+    window.ASH_LINKED = Object.freeze({ model: linkedModel, selection: SEL, thresholds: LINK_TH });
+
     document.getElementById('meta').textContent =
       `DB: ${meta.dbName||'?'} (dbid ${meta.dbId||'?'})  ·  Range: ${meta.beginTime||'?'} → ${meta.endTime||'?'}` +
       `  ·  Blocking samples: ${data.length}  ·  Generated: ${meta.generatedAt||'?'}`;
@@ -943,6 +1009,368 @@ SELECT a.*
       return { sidInfo, groups, parentOf, rootOf: sid => (sidInfo.get(sid) || { root: sid }).root };
     }
     let CHAIN = buildChain();
+
+    // ----- Linked model (design/wait-chain-views/linked/HANDOFF.md, step 1; not rendered yet) -----
+    // Shared derived structures for the planned linked lanes + stable graph: per-sample
+    // forests, chain units with hand-off (convoy) detection, chain trees with ×N groups,
+    // default collapse, wait runs/episodes with end reasons, and release evidence.
+    // Sample-local unresolved blocker keys (`…,?@t`) name one unknown incarnation per sample;
+    // window-level structures compare them by instance:SID as `…,?` and never merge them
+    // with a known serial.
+    function stableKey(k) { const i = k.indexOf(',?@'); return i < 0 ? k : k.slice(0, i) + ',?'; }
+    function keyAddress(k) { const i = k.indexOf(','); return i < 0 ? k : k.slice(0, i); }
+    // Same parent at two samples? An unknown serial alone is never a change (makeEpisodes rule).
+    function sameParent(a, b) {
+      if (a === b) return true;
+      if (keyAddress(a) !== keyAddress(b)) return false;
+      return a.indexOf(',?') >= 0 || b.indexOf(',?') >= 0;
+    }
+    // The resource a direct waiter queues on (null when the row does not identify one).
+    function linkedResourceKey(d) {
+      const ev = d.ev || '';
+      if (/^enq: TX - row lock/.test(ev)) return d.curBlock != null && d.curRow != null ? `TX|${d.obj}|${d.curFile}/${d.curBlock}/${d.curRow}` : null;
+      if (/^enq: TX - allocate ITL/.test(ev)) return d.curBlock != null ? `ITL|${d.obj}|${d.curFile}/${d.curBlock}` : null;
+      if (/^enq: TM/.test(ev)) return `TM|${d.p2 != null ? d.p2 : d.obj}`;
+      if (/^enq: UL/.test(ev)) return d.p2 != null ? `UL|${d.p2}` : null;
+      if (/buffer busy|read by other/.test(ev)) return d.p1 != null ? `BB|${d.obj}|${d.p1}/${d.p2}` : null;
+      if (/^library cache/.test(ev)) return `LC|${d.bObj || d.obj}`;
+      return null;
+    }
+    function buildLinkedModel() {
+      const TH = LINK_TH, N = allTs.length, tIndex = new Map(allTs.map((t, i) => [t, i]));
+      const rows = data.map(d => ({ d: d, i: tIndex.get(d._tms), k: waiterKey(d), bk: blockerKey(d) }));
+      const at = allTs.map(() => new Map()), kids = allTs.map(() => new Map()), ref = allTs.map(() => new Map());
+      const kidsS = allTs.map(() => new Map()), rawS = allTs.map(() => new Map()), rawAny = new Map();
+      rows.forEach(r => {
+        r.sk = stableKey(r.k); r.sb = stableKey(r.bk);
+        at[r.i].set(r.k, r);
+        if (!kids[r.i].has(r.bk)) kids[r.i].set(r.bk, []);
+        kids[r.i].get(r.bk).push(r.k);
+        if (!ref[r.i].has(r.bk)) ref[r.i].set(r.bk, r);
+        if (!kidsS[r.i].has(r.sb)) kidsS[r.i].set(r.sb, []);
+        kidsS[r.i].get(r.sb).push(r);
+        rawS[r.i].set(r.sb, r.bk); rawS[r.i].set(r.sk, r.k);
+        if (!rawAny.has(r.sb)) rawAny.set(r.sb, r.bk);
+        if (!rawAny.has(r.sk)) rawAny.set(r.sk, r.k);
+      });
+      const childrenAt = (i, k) => kids[i].get(k) || [];
+      const rawAt = (i, sk) => rawS[i].get(sk) || sk;
+      const blockingS = (i, sk) => (kidsS[i].get(sk) || []).length > 0;
+      const waitingS = (i, sk) => at[i].has(rawAt(i, sk));
+      const idOf = sk => identityFor(rawAny.get(sk) || sk);
+
+      // per-sample root (raw keys); a cycle's root is its smallest key
+      const rootMemo = allTs.map(() => new Map());
+      function rootAt(i, k) {
+        const memo = rootMemo[i]; if (memo.has(k)) return memo.get(k);
+        let s = k; const path = [k], seen = new Set([k]);
+        while (at[i].has(s)) {
+          const p = at[i].get(s).bk;
+          if (seen.has(p)) { s = path.slice(path.indexOf(p)).sort()[0]; break; }
+          seen.add(p); path.push(p); s = p;
+        }
+        memo.set(k, s); return s;
+      }
+      function pathUp(i, k) {
+        const out = [k], seen = new Set([k]); let s = k;
+        while (at[i].has(s)) { s = at[i].get(s).bk; if (seen.has(s)) break; seen.add(s); out.push(s); }
+        return out;
+      }
+      function subtree(i, k) {
+        const out = new Set(), stack = [k];
+        while (stack.length) { const x = stack.pop(); childrenAt(i, x).forEach(w => { if (w !== k && !out.has(w)) { out.add(w); stack.push(w); } }); }
+        return out;
+      }
+      // What the holder was doing at sample i (blockerActivity() precedence).
+      function holderActivityAt(i, k) {
+        const own = at[i].get(k);
+        if (own) return { kind: 'wait', text: 'itself waiting: ' + (own.d.ev || 'event unknown'), ev: own.d.ev || null };
+        const r = ref[i].get(k); if (!r) return null;
+        const d = r.d;
+        if (d.bState === 'ON CPU') return { kind: 'cpu', text: 'ON CPU' };
+        if (d.bState === 'WAITING' || (!d.bState && d.bEv)) {
+          const io = /I\/O/.test(d.bWc || '');
+          return { kind: io ? 'io' : 'wait', text: 'waiting' + (d.bEv ? ': ' + d.bEv : ' (event unknown)'), ev: d.bEv || null };
+        }
+        return d.bObserved ? { kind: 'observed', text: 'observed; activity unknown' } : { kind: 'unseen', text: 'not seen in ASH' };
+      }
+
+      // chain units: roots joined when their direct waiters queue on the same resource;
+      // 3+ holders with <= 3 concurrent on average form one hand-off unit (convoy / rotating storm)
+      const par = new Map();
+      const find = x => { let y = x; while (par.get(y) !== y) y = par.get(y); par.set(x, y); return y; };
+      const add = x => { if (!par.has(x)) par.set(x, x); };
+      const uni = (a, b) => { add(a); add(b); const ra = find(a), rb = find(b); if (ra !== rb) par.set(ra, rb); };
+      const hold = allTs.map(() => new Map());
+      rows.forEach(r => {
+        r.root = stableKey(rootAt(r.i, r.k)); add('S:' + r.root);
+        hold[r.i].set(r.root, (hold[r.i].get(r.root) || 0) + 1);
+        if (r.sb === r.root) { const x = linkedResourceKey(r.d); if (x) uni('S:' + r.root, 'X:' + x); }
+      });
+      const comp = new Map();
+      par.forEach((_, x) => { if (x[0] === 'S') { const c = find(x); if (!comp.has(c)) comp.set(c, []); comp.get(c).push(x.slice(2)); } });
+      const unitOfRoot = new Map(), units = [];
+      const mkUnit = list => {
+        const u = { id: (list.length > 1 ? 'H:' : '') + list.slice().sort()[0], handoff: list.length > 1, roots: list,
+          per: new Array(N).fill(0), holderAt: new Array(N).fill(null), rows: 0, weightMs: 0, evs: new Map(), objs: new Map() };
+        list.forEach(k => unitOfRoot.set(k, u)); units.push(u);
+      };
+      comp.forEach(ks => {
+        let handoff = false;
+        if (ks.length >= 3) {
+          const set = new Set(ks); let act = 0, conc = 0;
+          hold.forEach(m => { let c = 0; m.forEach((_, k) => { if (set.has(k)) c++; }); if (c) { act++; conc += c; } });
+          handoff = act > 0 && conc / act <= 3;
+        }
+        if (handoff) mkUnit(ks); else ks.forEach(k => mkUnit([k]));
+      });
+      const dominant = m => { let b = null, bn = -1; m.forEach((v, k) => { if (v > bn) { bn = v; b = k; } }); return b; };
+      rows.forEach(r => {
+        const u = r.unit = unitOfRoot.get(r.root);
+        u.per[r.i]++; u.rows++; u.weightMs += sampleWeightMs(r.d);
+        u.evs.set(r.d.ev, (u.evs.get(r.d.ev) || 0) + 1);
+        if (r.sb === r.root) u.objs.set(r.d.obj, (u.objs.get(r.d.obj) || 0) + 1);
+      });
+      units.forEach(u => {
+        const set = new Set(u.roots);
+        hold.forEach((m, i) => { let best = null, bn = 0; m.forEach((c, k) => { if (set.has(k) && c > bn) { bn = c; best = k; } }); u.holderAt[i] = best; });
+        u.ev = dominant(u.evs); u.obj = dominant(u.objs) || '';
+        let h = 0, prev = null; u.holderAt.forEach(k => { if (k && prev && k !== prev) h++; if (k) prev = k; }); u.handoffs = h;
+      });
+      units.sort((a, b) => b.weightMs - a.weightMs || b.rows - a.rows || (a.id < b.id ? -1 : 1));
+      units.forEach((u, n) => { u.rank = n; });
+
+      // per-session window facts and chain membership (the unit a session spent most samples in;
+      // a root counts once per sample)
+      const info = new Map(), blockerSet = new Set();
+      rows.forEach(r => {
+        blockerSet.add(r.sb);
+        let o = info.get(r.sk);
+        if (!o) info.set(r.sk, o = { k: r.sk, f: r.i, l: r.i, n: 0, par: new Map(), evs: new Map() });
+        o.f = Math.min(o.f, r.i); o.l = Math.max(o.l, r.i); o.n++;
+        o.par.set(r.sb, (o.par.get(r.sb) || 0) + 1); o.evs.set(r.d.ev, (o.evs.get(r.d.ev) || 0) + 1);
+      });
+      info.forEach(o => { o.p = dominant(o.par); o.ev = dominant(o.evs); });
+      const score = new Map(), rootSeen = new Set();
+      const bump = (k, u) => { let m = score.get(k); if (!m) score.set(k, m = new Map()); m.set(u, (m.get(u) || 0) + 1); };
+      rows.forEach(r => {
+        bump(r.sk, r.unit);
+        const key = r.i + '|' + r.root; if (!rootSeen.has(key)) { rootSeen.add(key); bump(r.root, r.unit); }
+      });
+      const chainOfKey = new Map();
+      score.forEach((m, k) => { let b = null, bn = -1; m.forEach((v, u) => { if (v > bn || (v === bn && u.rank < b.rank)) { bn = v; b = u; } }); chainOfKey.set(k, b); });
+      const byUnit = new Map();
+      chainOfKey.forEach((u, k) => {
+        if (!byUnit.has(u)) byUnit.set(u, { u: u, id: u.id, members: [], rows: 0, weightMs: 0, f: Infinity, l: -1, per: new Array(N).fill(0) });
+        byUnit.get(u).members.push(k);
+      });
+      rows.forEach(r => { const c = byUnit.get(chainOfKey.get(r.sk)); c.rows++; c.weightMs += sampleWeightMs(r.d); c.per[r.i]++; c.f = Math.min(c.f, r.i); c.l = Math.max(c.l, r.i); });
+      const chains = [...byUnit.values()].filter(c => c.rows > 0)
+        .sort((a, b) => b.weightMs - a.weightMs || b.rows - a.rows || (a.id < b.id ? -1 : 1));
+      const shortEv = ev => String(ev || '').replace(/^enq: /, '').replace(/ - contention$/, '').replace(/ contention$/, '').replace(' - ', ' ');
+      chains.forEach((c, n) => {
+        c.rank = n; c.handoff = c.u.handoff; c.holders = c.u.roots.slice(); c.ev = c.u.ev; c.obj = c.u.obj;
+        c.peak = Math.max.apply(null, c.per);
+        const act = { cpu: 0, io: 0, wait: 0, observed: 0, unseen: 0 }; let inv = 0;
+        for (let i = c.f; i <= c.l; i++) {
+          const hk = c.handoff ? c.u.holderAt[i] : c.u.roots[0]; if (!hk) continue;
+          const a = holderActivityAt(i, rawAt(i, hk)); if (!a) continue;
+          inv++; act[a.kind]++;
+        }
+        c.act = act; c.involved = inv;
+        c.idleSuspect = inv >= TH.IDLE_MIN && act.unseen / inv > TH.IDLE_SHARE;
+        if (c.handoff) c.label = `⇄ ${c.obj || shortEv(c.ev)} · ${c.holders.length} holders`;
+        else {
+          const id = idOf(c.holders[0]), ma = id.module ? id.module + (id.action ? '/' + id.action : '') : null;
+          c.label = c.holders[0] + ' · ' + (ma || `[${shortEv(c.ev)} · ${c.obj}]`);
+        }
+      });
+      const chainById = new Map(chains.map(c => [c.id, c]));
+      const chainOf = k => chainById.get((chainOfKey.get(stableKey(k)) || {}).id) || null;
+
+      // one chain as a tree: dominant-parent DFS; 3+ similar pure-waiter leaves under the same
+      // parent become one ×N group whose id is groupKey(parent, identity, event), the same
+      // namespace as the tree's expandedGroups. Expanded groups always yield their members.
+      function chainTree(c, expanded) {
+        expanded = expanded || new Set();
+        const u = c.u, mem = new Set(c.members);
+        const byFirst = (a, b) => (info.get(a).f - info.get(b).f) || (a < b ? -1 : a > b ? 1 : 0);
+        const node = (kind, o) => Object.assign({ kind: kind, children: [], members: [], chain: c }, o);
+        function attach(parent, ks, depth, parentKey) {
+          const byG = new Map(); parent._open = parent._open || [];
+          ks.forEach(k => { const id = idOf(k), g = groupKey(parentKey, id, info.get(k).ev); if (!byG.has(g)) byG.set(g, []); byG.get(g).push(k); });
+          const singles = [];
+          [...byG.entries()].sort((a, b) => b[1].length - a[1].length).forEach(e => {
+            const g = e[0], list = e[1];
+            if (list.length < TH.GROUP_MIN) { singles.push.apply(singles, list); return; }
+            if (expanded.has(g)) { parent._open.push.apply(parent._open, list); return; }
+            parent.children.push(node('group', { id: g, members: list.slice().sort(byFirst), depth: depth, parent: parent, ev: info.get(list[0]).ev }));
+          });
+          return singles;
+        }
+        const sessNode = (k, depth, parent) => node('sess', { id: k, k: k, members: [k], depth: depth, parent: parent, ev: info.has(k) ? info.get(k).ev : null });
+        if (u.handoff) {
+          const hub = node('hub', { id: 'hub:' + c.id, members: u.roots.slice(), depth: 0, parent: null, ev: u.ev });
+          const waiters = c.members.filter(k => info.has(k)).sort(byFirst);
+          attach(hub, waiters, 1, 'hub:' + c.id).concat(hub._open).sort(byFirst).forEach(k => hub.children.push(sessNode(k, 1, hub)));
+          return hub;
+        }
+        const rk = u.roots[0], kidsOf = new Map();
+        c.members.forEach(k => {
+          if (k === rk || !info.has(k)) return;
+          let p = info.get(k).p; if (!mem.has(p) && p !== rk) p = rk;
+          if (!kidsOf.has(p)) kidsOf.set(p, []); kidsOf.get(p).push(k);
+        });
+        const seen = new Set([rk]);
+        const root = node('root', { id: rk, k: rk, members: [rk], depth: 0, parent: null, ev: u.ev });
+        (function walk(n) {
+          const k = n.k, depth = n.depth;
+          const cs = (kidsOf.get(k) || []).filter(x => !seen.has(x)).sort(byFirst);
+          cs.forEach(x => seen.add(x));
+          const leafs = cs.filter(x => !kidsOf.has(x) && !blockerSet.has(x)), inner = cs.filter(x => kidsOf.has(x) || blockerSet.has(x));
+          const singles = attach(n, leafs, depth + 1, k);
+          const othersId = k + '|*others';
+          const grow = x => { const ch = sessNode(x, depth + 1, n); n.children.push(ch); walk(ch); };
+          if (n.children.some(ch => ch.kind === 'group') && singles.length > 2 && !expanded.has(othersId)) {
+            n.children.push(node('group', { id: othersId, members: singles, depth: depth + 1, parent: n, ev: null, others: true }));
+          } else singles.forEach(grow);
+          n._open.slice().sort(byFirst).forEach(grow);
+          inner.forEach(grow);
+          if (depth === 0) c.members.filter(x => !seen.has(x) && info.has(x)).sort(byFirst).forEach(x => { seen.add(x); grow(x); });
+        })(root);
+        return root;
+      }
+      const countNodes = n => n ? 1 + n.children.reduce((a, ch) => a + countNodes(ch), 0) : 0;
+      const flatten = (n, out) => { out = out || []; if (!n) return out; out.push(n); n.children.forEach(ch => flatten(ch, out)); return out; };
+      // What the views draw: the top chains (collapsed = one row/node, else a tree), the rest
+      // summed into `other`. Chains are collapsed, never hidden.
+      function forest(opts) {
+        const o = Object.assign({ expanded: new Set(), collapsed: new Set(), maxChains: TH.MAX_CHAINS }, opts || {});
+        const shown = chains.slice(0, o.maxChains), rest = chains.slice(o.maxChains);
+        const items = shown.map(c => ({ c: c, collapsed: o.collapsed.has(c.id), tree: o.collapsed.has(c.id) ? null : chainTree(c, o.expanded) }));
+        const nodeOf = new Map();
+        items.forEach(it => {
+          if (!it.tree) { it.c.members.forEach(k => nodeOf.set(k, { kind: 'chain', chain: it.c, id: 'chain:' + it.c.id })); return; }
+          flatten(it.tree).forEach(n => n.members.forEach(k => { if (!nodeOf.has(k) || n.kind !== 'hub') nodeOf.set(k, n); }));
+        });
+        let other = null;
+        if (rest.length) {
+          const per = new Array(N).fill(0); rest.forEach(c => c.per.forEach((v, i) => { per[i] += v; }));
+          other = { id: 'other', chains: rest, per: per, rows: rest.reduce((a, c) => a + c.rows, 0), weightMs: rest.reduce((a, c) => a + c.weightMs, 0) };
+          rest.forEach(c => c.members.forEach(k => nodeOf.set(k, { kind: 'other', id: 'other' })));
+        }
+        return { items: items, other: other, nodeOf: nodeOf };
+      }
+      // Expand the biggest chains while their trees fit the row budget; collapse the rest.
+      function defaultCollapsed(budget, maxChains) {
+        budget = budget || TH.LANE_BUDGET; maxChains = maxChains || TH.MAX_CHAINS;
+        const out = new Set(); let used = 0;
+        chains.slice(0, maxChains).forEach((c, n) => {
+          const size = countNodes(chainTree(c));
+          if (n === 0 || used + size <= budget) used += size; else { out.add(c.id); used += 1; }
+        });
+        return out;
+      }
+
+      // wait runs: consecutive observations (gap <= RUN_GAP samples) with the same SQL exec and
+      // resource; a blocker change inside a run is a hop; a TIME_WAITED row closes the run.
+      // episodes: consecutive runs on the same resource (retry loops / re-executions).
+      const resOf = d => linkedResourceKey(d) || ((d.ev || '') + '|' + (d.obj || ''));
+      const runCache = new Map(), epiCache = new Map();
+      function endOf(k, res, last) {
+        const nx = last.i + 1;
+        if (nx >= N) return 'window-end';
+        if ((kidsS[nx].get(stableKey(k)) || []).some(r => resOf(r.d) === res)) return 'acquired';
+        if (blockingS(nx, last.sb) || waitingS(nx, last.sb)) return 'left';
+        return 'released';
+      }
+      function waitRuns(key) {
+        const k = stableKey(key);
+        if (runCache.has(k)) return runCache.get(k);
+        const out = []; let cur = null;
+        for (let i = 0; i < N; i++) {
+          const r = at[i].get(rawAt(i, k)); if (!r) continue;
+          const d = r.d, res = resOf(d);
+          const same = cur && i - cur.l <= TH.RUN_GAP && !cur.closed && (d.sqlId || '') === cur.sql && (d.sqlExec || '') === cur.exec && res === cur.res;
+          if (same) {
+            const prev = cur.rows[cur.rows.length - 1];
+            if (!sameParent(prev.bk, r.bk)) cur.hops.push({ t: allTs[i], from: prev.sb, to: r.sb });
+            cur.l = i; cur.rows.push(r);
+          } else {
+            if (cur) out.push(cur);
+            cur = { k: k, f: i, l: i, rows: [r], hops: [], sql: d.sqlId || '', exec: d.sqlExec || '', res: res, ev: d.ev || null };
+          }
+          if (d.tw) { cur.closed = true; cur.tw = d.tw; }
+        }
+        if (cur) out.push(cur);
+        out.forEach(run => {
+          run.end = endOf(k, run.res, run.rows[run.rows.length - 1]);
+          run.startOpen = run.f === 0; run.first = allTs[run.f]; run.last = allTs[run.l];
+          run.execMs = run.exec ? new Date(run.exec).getTime() : null;
+        });
+        runCache.set(k, out); return out;
+      }
+      function waitEpisodes(key) {
+        const k = stableKey(key);
+        if (epiCache.has(k)) return epiCache.get(k);
+        const out = []; let cur = null;
+        waitRuns(k).forEach(run => {
+          if (cur && run.f - cur.l <= TH.RUN_GAP && run.res === cur.res) {
+            const prev = cur.rows[cur.rows.length - 1];
+            if (!sameParent(prev.bk, run.rows[0].bk)) cur.hops.push({ t: run.first, from: prev.sb, to: run.rows[0].sb });
+            cur.l = run.l; cur.last = run.last; cur.runs.push(run); cur.hops = cur.hops.concat(run.hops); cur.rows = cur.rows.concat(run.rows); cur.end = run.end;
+          } else {
+            if (cur) out.push(cur);
+            cur = { k: k, f: run.f, l: run.l, first: run.first, last: run.last, runs: [run], hops: run.hops.slice(), rows: run.rows.slice(),
+              end: run.end, res: run.res, ev: run.ev, startOpen: run.startOpen };
+          }
+        });
+        if (cur) out.push(cur);
+        out.forEach(e => { e.execs = e.runs.length; e.tw = e.runs[e.runs.length - 1].tw; e.execMs = e.runs[0].execMs; });
+        epiCache.set(k, out); return out;
+      }
+      // observed age at sample t (a lower bound) and the SQL-exec-start bound when known
+      function ageAt(span, t) {
+        const lo = t - span.first;
+        const hi = span.execMs != null && isFinite(span.execMs) ? t - span.execMs : null;
+        return { lo: lo, hi: hi != null && hi >= lo ? hi : null };
+      }
+      // release evidence: >= RELEASE_MIN waiters of one holder gone in one sample while the holder
+      // blocks nobody next sample; >= ABANDON_MIN gone while it still blocks others.
+      function releases(c) {
+        if (c._rel) return c._rel;
+        const out = [], mem = new Set(c.members);
+        for (let i = Math.max(1, c.f); i <= Math.min(N - 1, c.l + 1); i++) {
+          const by = new Map();
+          at[i - 1].forEach((r, k) => { if (mem.has(r.sk) && !at[i].has(k)) { if (!by.has(r.sb)) by.set(r.sb, []); by.get(r.sb).push(r.sk); } });
+          by.forEach((ks, h) => {
+            const still = blockingS(i, h);
+            if (!still && ks.length >= TH.RELEASE_MIN) out.push({ t: allTs[i], i: i, holder: h, sessions: ks, kind: 'release' });
+            else if (still && ks.length >= TH.ABANDON_MIN) out.push({ t: allTs[i], i: i, holder: h, sessions: ks, kind: 'abandon' });
+          });
+        }
+        c._rel = out; return out;
+      }
+      // window-level ancestors / descendants (stable keys), for a pinned session
+      const upW = new Map(), downW = new Map();
+      rows.forEach(r => {
+        if (!upW.has(r.sk)) upW.set(r.sk, new Set()); upW.get(r.sk).add(r.sb);
+        if (!downW.has(r.sb)) downW.set(r.sb, new Set()); downW.get(r.sb).add(r.sk);
+      });
+      function relatives(key) {
+        const k = stableKey(key), up = new Set(), down = new Set();
+        const walk = (m, out) => { const stack = [k]; while (stack.length) { const x = stack.pop(); (m.get(x) || []).forEach(y => { if (y !== k && !out.has(y)) { out.add(y); stack.push(y); } }); } };
+        walk(upW, up); walk(downW, down);
+        return { up: up, down: down };
+      }
+      return { N: N, units: units, chains: chains, chainById: chainById, chainOf: chainOf, chainTree: chainTree, forest: forest,
+        defaultCollapsed: defaultCollapsed, waitRuns: waitRuns, waitEpisodes: waitEpisodes, ageAt: ageAt, releases: releases,
+        rootAt: (t, k) => { const i = tIndex.get(t); return i == null ? null : rootAt(i, k); },
+        pathUp: (t, k) => { const i = tIndex.get(t); return i == null ? [] : pathUp(i, k); },
+        subtree: (t, k) => { const i = tIndex.get(t); return i == null ? new Set() : subtree(i, k); },
+        holderActivityAt: (t, k) => { const i = tIndex.get(t); return i == null ? null : holderActivityAt(i, rawAt(i, stableKey(k))); },
+        relatives: relatives, countNodes: countNodes, flatten: flatten, stableKey: stableKey };
+    }
 
     // Default focus: the sample with the most distinct blocked sessions (peak contention).
     function findPeak() {
@@ -1366,6 +1794,7 @@ SELECT a.*
       updateBanner();
       const rows = selectedSamples();
       showSamples(rows, `${root != null ? `Chain of ${root} — ` : ''}ASH sample @ ${fmtTs(t)}`);
+      SEL.set({ t: selectedT, root: selectedRoot }, 'report');
     }
 
     function updateBanner() {
@@ -1937,7 +2366,7 @@ SELECT a.*
     let sidSqlIds = null;
     function computeSearch(raw) {
       searchQuery = raw.trim().toLowerCase();
-      if (!searchQuery) { searchSids = null; return; }
+      if (!searchQuery) { searchSids = null; SEL.set({ search: '', matches: null }, 'report'); return; }
       if (!sidSqlIds) {
         sidSqlIds = new Map();
         const add = (sid, id) => { if (!id) return; if (!sidSqlIds.has(sid)) sidSqlIds.set(sid, new Set()); sidSqlIds.get(sid).add(id); };
@@ -1949,6 +2378,7 @@ SELECT a.*
         const hay = [sid, id.user, id.prog, id.module, id.action, id.mach, id.svc, id.client, ...(sidSqlIds.get(sid) || [])];
         if (hay.some(v => v && String(v).toLowerCase().indexOf(searchQuery) >= 0)) searchSids.add(sid);
       }
+      SEL.set({ search: searchQuery, matches: searchSids }, 'report');
     }
     function applySearch() {
       computeSearch(searchBox.value);
@@ -2514,6 +2944,7 @@ SELECT a.*
       sessAtT.clear();
       data.forEach(d => { if (!sessAtT.has(d._tms)) sessAtT.set(d._tms, new Set()); const set = sessAtT.get(d._tms); set.add(waiterKey(d)); set.add(blockerKey(d)); });
       CHAIN = buildChain(); _identityCache = null; sidSqlIds = null; _laneStacks = null; _evToWc = null; expandedGroups.clear();
+      _linked = null; SEL.reset('scope');
       lastJump = null; computeSearch(searchBox.value);
       matchEl.textContent = searchSids == null ? '' : searchSids.size + ' sessions match';
       selectedRoot = null; selectedT = null; treeZoom = 1; treeCenter = null;

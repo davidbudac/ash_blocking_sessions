@@ -422,7 +422,10 @@ These are the same rules as the main HANDOFF, as they apply here:
 Each step ships on its own, keeps the report working, and keeps the application script
 Node 12 compatible.
 
-1. **Model layer and BUS.**
+1. **Model layer and BUS.** *(Done on `feature/linked-lanes-graph`: `linkedModel()`, `SEL`,
+   `window.ASH_LINKED`, and `tests/linked.test.cjs`, with no UI change. The template keeps
+   times as sample ms, and `SEL.state.root` mirrors `selectedRoot` next to the new
+   `chain`.)*
    - Add `forestAt`, the chain units (convoy rule), membership, chain tree/forest with
      collapse, wait runs/episodes, releases and relatives next to `buildChain()`, cached
      and cleared in `rebuildScope()`.

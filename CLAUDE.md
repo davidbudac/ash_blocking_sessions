@@ -99,6 +99,26 @@ The IIFE structure (top → bottom in `assets/template.html`):
    `makeEpisodes()` separates observed bursts at gaps greater than twice the bounded cadence; it records weighted session-time, peak distinct waiters and per-sample parent changes. Unknown serials alone do not count as a change. `episodeSelect` restricts scope, `episodeClear` restores all episodes within filters. These are sampled bursts, not proven continuous incidents or resolution.
    `incidentBrief()` downloads plain Markdown via Blob and also fills `briefText`. It includes current scope totals and selected sample/chain evidence plus SQL. Window SQL is explicitly a broader retrieval starting point. `briefRedact` uses an aggregate-only allowlist, omitting all identifiers, timestamps, SQL and descriptive fields, rather than trying to redact arbitrary SQL literals.
 8. **`renderAll()`** wires the summary and panels to controls (`#colorBy`, `#topN`, `#laneStack`, `#idToggles`); full `renderLanes()` re-runs (which do reset zoom) happen only on control changes, not on selection.
+9. **Linked model and selection bus (not rendered yet).** This is step 1 of the linked lanes + stable graph design in `design/wait-chain-views/linked/HANDOFF.md`.
+   - `linkedModel()` builds from the scoped `data` lazily (≈7 ms demo, ≈0.4 s at the 100k-row guard). `rebuildScope()` drops it via `_linked = null`.
+   - It contains:
+     - per-sample roots (`rootAt`, cycle → smallest key);
+     - chain units: roots whose direct waiters queue on the same `linkedResourceKey()` are joined, and 3+ holders averaging ≤ 3 at once become one hand-off unit (convoy);
+     - chain membership (the unit a session spent most samples in);
+     - `chainTree()` / `forest()` with ×N groups. Group ids are `groupKey()`, the same namespace as `expandedGroups`. Expanded groups always yield their members; chains are collapsed, never hidden;
+     - `defaultCollapsed()`;
+     - `waitRuns()` / `waitEpisodes()`. A blocker change is a hop, a `tw` row closes a run, and end reasons are released / left / acquired / window-end;
+     - `releases()` (shared thresholds in `LINK_TH`);
+     - `holderActivityAt()` (`blockerActivity()` precedence);
+     - `relatives()`.
+   - Window-level keys go through `stableKey()`: a sample-local `…,?@t` becomes `…,?`, and an unknown serial never counts as a parent change (`sameParent()`, the `makeEpisodes()` rule).
+   - `SEL` is the selection bus. For now it only **mirrors** state:
+     - `applySelection()` writes `t` / `root`;
+     - `computeSearch()` writes `search` / `matches`;
+     - `rebuildScope()` calls `reset()`;
+     - `state.expanded` *is* `expandedGroups`.
+   - `set()` emits only real changes (hover/range compared by value). `clearOne()` is the Esc order: compare → focus → chain → range.
+   - `window.ASH_LINKED = {model, selection, thresholds}` is a read-only hook for the future views and `tests/linked.test.cjs`.
 
 When changing the template:
 - Preserve the two placeholders `__META_JSON__` and `__DATA_JSON__` verbatim, **each alone on its own line** — `run_report.sh` does a line-based splice (the emitter no longer substitutes anything server-side).
@@ -129,6 +149,8 @@ escapes JSON less-than characters safely across chunk boundaries.
 node --test tests/*.test.cjs
 ASH_TEST_DEMO_PARITY=1 node --test tests/report.test.cjs
 ```
+
+`tests/linked.test.cjs` covers the linked model and selection bus through `window.ASH_LINKED`: convoy units and hops, unknown-serial holders, ×N expansion and collapse, wait end reasons, release/abandon thresholds, cycles, RAC, holder activity, and bus mirroring/reset.
 
 Node 18+ is a development dependency only. `tests/report-harness.cjs` executes
 the report with a stubbed DOM/ECharts boundary, including event handlers and

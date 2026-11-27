@@ -73,7 +73,7 @@ function renderReport({ file = TEMPLATE, meta = {}, data = [], controls = {} } =
   const scripts = Array.from(html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)).filter(m =>
     !/\bsrc=/.test(m[1]) && (/window\.ASH_DATA\s*=/.test(m[2]) || /function renderSummary\(/.test(m[2])));
   for (const script of scripts) vm.runInContext(script[2], context, { timeout: 5000, filename: file });
-  return { charts, get, elements, change(id, value) { get(id).value = String(value); get(id).dispatch('change'); },
+  return { charts, get, elements, window, change(id, value) { get(id).value = String(value); get(id).dispatch('change'); },
     flushTimers() { const pending = Array.from(timers.values()); timers.clear(); pending.forEach(fn => fn()); },
     graph() { return (charts['chart-tree']._last.series || []).find(s => s.type === 'graph'); },
     lanes() { return charts['chart-lanes']._last.series[0]; },

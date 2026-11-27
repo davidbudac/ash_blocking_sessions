@@ -24,7 +24,8 @@ ASH_TEST_REPORT=/absolute/path/to/report.html node --test tests/report.test.cjs
 ```
 
 `report-harness.cjs` exports `renderReport({file, meta, data, controls})` and
-`embeddedData(file)`. The returned object exposes DOM elements through `get(id)`,
+`embeddedData(file)`. The returned object exposes the report's `window` (for the
+read-only `window.ASH_LINKED` model/selection hook), DOM elements through `get(id)`,
 control changes through `change(id, value)`, captured chart options through
 `charts[id]._last`, and chart events through `charts[id].emit(type, event)`.
 `graph()`, `lanes()`, and `background(timestamp)` simplify common interactions.
@@ -44,7 +45,11 @@ ON CPU versus absent enrichment, sparse blocking observations, changing parents
 and cycles, fan-in grouping/expansion/stacking, search and chain selection,
 keyboard stepping, drill-down SQL evidence, and the rich demo dataset.
 
-`node --test tests/*.test.cjs` also runs investigation regressions: combined
+`node --test tests/*.test.cjs` also runs `linked.test.cjs`. It covers the linked model and
+selection bus (step 1 of `design/wait-chain-views/linked/HANDOFF.md`): convoy units and
+hops, unknown-serial holders, ×N expansion and chain collapse, wait end reasons,
+release/abandon thresholds, cycles, RAC keys, holder activity, and bus mirroring/reset.
+It also runs investigation regressions: combined
 filters and reset, empty-scope recovery, scoped caches/search, episodes and
 parent changes, weighted exports, and aggregate-only redaction. Unknown serials
 must not invent blocker changes between samples. Run Python packaging tests
