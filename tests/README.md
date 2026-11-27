@@ -45,10 +45,19 @@ ON CPU versus absent enrichment, sparse blocking observations, changing parents
 and cycles, fan-in grouping/expansion/stacking, search and chain selection,
 keyboard stepping, drill-down SQL evidence, and the rich demo dataset.
 
+The linked views (session lanes and stable graph) are plain SVG. Tests reach them through
+the report's hooks: harness `lanes()` returns `window.ASH_LINKED.views.lanes`
+(`rows/sessions/bars/click/toggleGroup/toggleChain/state/xDomain`), and `stable()`
+returns `views.graph` (`rows/positions/reading/edges/click/state`). `background(t)` is a
+lanes click on empty space. `graph()` is the classic ECharts tree, which needs
+`controls: { treeMode: 'classic' }`. `lanes-view.test.cjs` and `graph-view.test.cjs` cover
+the two views.
+
 `node --test tests/*.test.cjs` also runs `linked.test.cjs`. It covers the linked model and
 selection bus (step 1 of `design/wait-chain-views/linked/HANDOFF.md`): convoy units and
 hops, unknown-serial holders, ×N expansion and chain collapse, wait end reasons,
-release/abandon thresholds, cycles, RAC keys, holder activity, and bus mirroring/reset.
+release/abandon thresholds, cycles, RAC keys, holder activity, bus mirroring/reset, and the
+selection cards plus incident-brief evidence.
 It also runs investigation regressions: combined
 filters and reset, empty-scope recovery, scoped caches/search, episodes and
 parent changes, weighted exports, and aggregate-only redaction. Unknown serials
@@ -71,6 +80,7 @@ If Playwright is outside the project's module path, set `ASH_PLAYWRIGHT_PATH`
 to that package directory; `ASH_CHROMIUM_PATH` can select an existing Chromium
 executable. `ASH_BROWSER_ARTIFACTS` selects the screenshot directory (defaults
 to a new temporary directory). The test opens the curated demo through `file:`,
-disables network access, checks all five filters, episode selection, actual
+disables network access, checks that the linked lanes and the stable graph render as SVG,
+all five filters, episode selection, actual
 Markdown downloads/redaction, empty-scope recovery, search/keyboard stepping,
 and narrow-screen overflow. It fails on page errors or HTTP requests.

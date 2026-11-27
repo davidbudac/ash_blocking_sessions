@@ -129,7 +129,7 @@ test('the selection bus mirrors report selection, dedupes by value and resets wi
   assert.equal(sel.state.t, ms(10), 'peak sample after load');
   r.background(ms(0));
   assert.equal(sel.state.t, ms(0));
-  assert.equal(sel.state.root, null);
+  assert.equal(sel.state.chain, null);
   r.get('sessSearch').value = 'OTHER'; r.get('sessSearch').dispatch('input'); r.flushTimers();
   assert.equal(sel.state.search, 'other');
   assert.ok(sel.state.matches && sel.state.matches.has(key(21, 210)));
@@ -156,4 +156,47 @@ test('empty data exposes an empty model instead of failing', () => {
   assert.equal(m.chains.length, 0);
   assert.equal(m.forest().items.length, 0);
   assert.equal(linked(r).selection.state.t, null);
+});
+
+test('selection cards: pinned session with wait episodes, isolated chain with holder and release evidence', () => {
+  const rows = [];
+  for (let w = 0; w < 5; w++) { rows.push(W(0, 20 + w, 10)); rows.push(W(10, 20 + w, 10)); }
+  rows.push(W(20, 95, 96, { obj: 'APP.OTHER', curRow: 99 }));
+  const r = render(rows);
+  const sel = linked(r).selection, m = model(r);
+  assert.equal(r.get('selCards').innerHTML, '', 'no card before anything is pinned or isolated');
+  sel.set({ focus: key(20, 200) }, 'test');
+  const session = r.get('selCards').innerHTML;
+  assert.match(session, /Pinned session 1:20,200/);
+  assert.match(session, /1 wait episode/);
+  assert.match(session, /released: the holder blocked nobody at the next sample/);
+  assert.match(session, /≥ 20s/, 'two observed samples: a lower bound, not elapsed time');
+  assert.doesNotMatch(session, /idle\b(?!-in)/i);
+  sel.set({ chain: m.chainIdOf(key(20, 200)) }, 'test');
+  assert.equal(r.window.ASH_LINKED.selection.state.chain, m.chainIdOf(key(20, 200)));
+  const chain = r.get('selCards').innerHTML;
+  assert.match(chain, /Chain 1:10,100/);
+  assert.match(chain, /5 waiter\(s\) of .*gone by this sample and the holder no longer blocking \(COMMIT \/ ROLLBACK \/ kill\?\)/);
+  assert.match(chain, /not seen in ASH 100%/);
+  assert.match(r.get('treeChain').innerHTML, /1:10,100/, 'tree header names the isolated chain');
+  r.get('briefRedact').checked = false; r.get('briefDownload').dispatch('click');
+  const brief = r.get('briefText').value;
+  assert.match(brief, /Chain holders: 1:10,100/);
+  assert.match(brief, /Pinned session: 1:20,200/);
+  assert.match(brief, /observed, not proof of COMMIT/);
+  r.get('briefRedact').checked = true; r.get('briefDownload').dispatch('click');
+  assert.doesNotMatch(r.get('briefText').value, /Chain holders|Pinned session|1:10,100/);
+  sel.set({ focus: null }, 'test'); sel.set({ chain: null }, 'test');
+  assert.equal(r.get('selCards').innerHTML, '');
+});
+
+test('a re-executed statement is one episode of several runs; a gap in observations splits waits by elapsed time', () => {
+  const m = model(render([W(0, 20, 10, { sqlExec: f.time(0) }), W(10, 20, 10, { sqlExec: f.time(10) }), W(20, 20, 10, { sqlExec: f.time(10) })]));
+  const runs = m.waitRuns(key(20, 200));
+  assert.deepEqual(plain(runs.map(x => x.end)), ['rewait', 'window-end'], 'a new execution while still queued is not "left"');
+  const eps = m.waitEpisodes(key(20, 200));
+  assert.equal(eps.length, 1);
+  assert.equal(eps[0].execs, 2);
+  const sparse = model(render([f.row(0), f.row(600)]));
+  assert.deepEqual(plain(sparse.waitEpisodes(key(20, 200)).map(e => e.end)), ['released', 'window-end'], 'nothing blocked in between');
 });

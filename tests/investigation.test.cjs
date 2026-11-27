@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { renderReport } = require('./report-harness.cjs');
 const f = require('./fixtures.cjs');
-const render = rows => renderReport({ data: rows, meta: f.meta });
+const render = (rows, controls = {}) => renderReport({ data: rows, meta: f.meta, controls: Object.assign({ treeMode: 'classic' }, controls) });
 const click = (r, id) => r.get(id).dispatch('click');
 function brief(r, redact) { r.get('briefRedact').checked = !!redact; click(r, 'briefDownload'); return r.get('briefText').value; }
 
@@ -22,7 +22,7 @@ test('exact AND filters rebuild summaries, identities, details and recover from 
   assert.match(brief(r), /Waiter rows: 0/);
   click(r, 'scopeReset');
   assert.match(r.get('scopeCount').textContent, /^3 matching/);
-  assert.ok(r.lanes().data.length);
+  assert.ok(r.lanes().rows().length);
   assert.match(brief(r), /Waiter rows: 3/);
 });
 
@@ -66,8 +66,7 @@ test('stack membership and separate session search refresh after filtering', () 
   r.change('filterModule', 'OTHER');
   assert.match(r.get('scopeCount').textContent, /^3 matching/);
   assert.equal(r.get('sessMatch').textContent, '0 sessions match');
-  const runs = r.lanes().data.filter(d => d._run).map(d => d._run);
-  assert.ok(runs.every(run => !run.stack), 'excluded fan-in stack cache discarded');
+  assert.ok(r.lanes().rows().every(x => x.kind !== 'group'), 'excluded fan-in group discarded');
   click(r, 'scopeReset');
   assert.match(r.get('sessMatch').textContent, /6 sessions match/);
   assert.match(r.get('scopeCount').textContent, /^21 matching/);

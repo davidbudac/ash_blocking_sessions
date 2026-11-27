@@ -13,7 +13,9 @@ try {
  await page.goto('file://'+root+'/reports/ash_blocking_demo.html');
  await page.waitForFunction(()=>document.querySelector('#kpis').textContent.includes('Blocked samples'));
  assert.equal(await page.evaluate(()=>echarts.version),'5.5.0');
- assert.equal(await page.locator('canvas').count(),3);
+ assert.equal(await page.locator('#chart-overview canvas').count(),1);
+ assert.ok(await page.locator('#lanes-view svg').count()>=1,'linked lanes render as SVG');
+ assert.ok(await page.locator('#graph-view svg').count()>=1,'stable graph renders as SVG');
  await page.screenshot({path:path.join(artifacts,'desktop.png'),fullPage:true});
  const row=await page.evaluate(()=>window.ASH_DATA.find(r=>r.module&&r.svc&&r.obj&&r.sqlId));
  for(const [id,k] of [['Container','conId'],['Service','svc'],['Module','module'],['Object','obj'],['Sql','sqlId']])await page.selectOption('#filter'+id,String(row[k]));

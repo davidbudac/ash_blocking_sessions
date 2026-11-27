@@ -75,9 +75,12 @@ function renderReport({ file = TEMPLATE, meta = {}, data = [], controls = {} } =
   for (const script of scripts) vm.runInContext(script[2], context, { timeout: 5000, filename: file });
   return { charts, get, elements, window, change(id, value) { get(id).value = String(value); get(id).dispatch('change'); },
     flushTimers() { const pending = Array.from(timers.values()); timers.clear(); pending.forEach(fn => fn()); },
+    // classic tree (treeMode: 'classic'): the ECharts graph series
     graph() { return (charts['chart-tree']._last.series || []).find(s => s.type === 'graph'); },
-    lanes() { return charts['chart-lanes']._last.series[0]; },
-    background(t) { for (const fn of charts['chart-lanes'].zrHandlers.click || []) fn({ target: null, offsetX: t, offsetY: 0 }); }
+    // linked views: test hooks exposed by the report (window.ASH_LINKED.views)
+    lanes() { return window.ASH_LINKED.views.lanes; },
+    stable() { return window.ASH_LINKED.views.graph; },
+    background(t) { window.ASH_LINKED.views.lanes.click({ t }); }
   };
 }
 module.exports = { renderReport, embeddedData, TEMPLATE, merge };

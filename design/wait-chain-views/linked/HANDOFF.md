@@ -422,17 +422,15 @@ These are the same rules as the main HANDOFF, as they apply here:
 Each step ships on its own, keeps the report working, and keeps the application script
 Node 12 compatible.
 
-1. **Model layer and BUS.** *(Done on `feature/linked-lanes-graph`: `linkedModel()`, `SEL`,
-   `window.ASH_LINKED`, and `tests/linked.test.cjs`, with no UI change. The template keeps
-   times as sample ms, and `SEL.state.root` mirrors `selectedRoot` next to the new
-   `chain`.)*
+1. **Model layer and BUS.** *(Done: `linkedModel()`, `SEL`, `window.ASH_LINKED`. The
+   template keeps times as sample ms, and `selectedRoot` is now the linked chain id.)*
    - Add `forestAt`, the chain units (convoy rule), membership, chain tree/forest with
      collapse, wait runs/episodes, releases and relatives next to `buildChain()`, cached
      and cleared in `rebuildScope()`.
    - Wrap `selectedT` / `selectedRoot` / `searchSids` / `expandedGroups` in a `BUS`, keeping
      `applySelection()` as the entry point (it becomes `BUS.set({t, chain})`).
    - Test the model with the harness (below).
-2. **Lanes, minimum viable 04.** In the existing panel:
+2. **Lanes, minimum viable 04** *(done, together with steps 3–6)*. In the existing panel:
    - collapse instead of hide (`#topN` becomes the lane budget);
    - wait episodes with end markers;
    - holder bars filled with activity;
@@ -488,6 +486,26 @@ Node 12 compatible.
   - sticky axes inside the scroll boxes.
 - **Demos:** regenerate both curated demos with `./scripts/regenerate-demos.sh`; they must
   stay byte-identical.
+
+## Implementation status
+
+On branch `feature/linked-lanes-graph`, steps 1–6 are implemented in `assets/template.html`;
+CLAUDE.md, "Template architecture" items 4–9, has the details. Tests are in
+`tests/linked.test.cjs`, `tests/lanes-view.test.cjs` and `tests/graph-view.test.cjs`.
+Differences from the prototype:
+
+- **Wait boundaries.** Waits and episodes end on a gap of more than 2 cadences of
+  *elapsed time*, not sample index, so sparse observations never merge.
+  - If nothing blocked in between, the earlier wait counts as `released`.
+  - If the session is waiting again at the next sample (a new execution or another
+    resource), the end reason is `rewait`, not `left`.
+- **Small convoys.** A convoy with 6 or fewer holders also lists the holders as lanes under
+  the hub, so a few incarnations of one SID that took turns on a row stay visible. The
+  graph shows the hub.
+- **Chain card evidence.** Mass releases are listed first, largest first. Abandon waves are
+  summarised in one line.
+- **Classic tree.** Expanding or regrouping announces itself on `SEL`, so the lanes follow
+  immediately.
 
 ## Decisions
 
