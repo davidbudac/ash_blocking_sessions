@@ -43,6 +43,21 @@ DECLARE
   l_data        CLOB;
   l_meta        CLOB;
 
+  -- SQL details (meta.sqlInfo) for the statements involved in blocking. Caps keep
+  -- the report bounded; meta.sqlInfoLimits tells the client what was truncated.
+  c_max_sql     CONSTANT PLS_INTEGER := 150;     -- statements, most involved first
+  c_max_text    CONSTANT PLS_INTEGER := 65536;   -- characters of text per statement
+  c_max_plans   CONSTANT PLS_INTEGER := 4;       -- plan hash values per statement
+  c_max_lines   CONSTANT PLS_INTEGER := 300;     -- plan lines per plan
+  l_dbid        NUMBER;
+  l_snap_lo     NUMBER;
+  l_snap_hi     NUMBER;
+  l_snap_begin  TIMESTAMP;
+  l_snap_end    TIMESTAMP;
+  l_sql_ids     SYS.ODCIVARCHAR2LIST := SYS.ODCIVARCHAR2LIST();
+  l_sql_count   PLS_INTEGER := 0;
+  l_sql_info    CLOB;
+
   -- Print a CLOB as sentinel-wrapped chunk lines between BEGIN/END markers.
   -- The '#' sentinels protect leading/trailing whitespace in each chunk from
   -- SQL*Plus line trimming; the client strips them before joining.
@@ -144,9 +159,10 @@ BEGIN
                'conId'   VALUE w.con_id,
                'bObserved' VALUE CASE WHEN b.session_id IS NOT NULL THEN 1 END,
                'usecsPerRow' VALUE w.usecs_per_row,
-               -- Historical ASH retains roughly one in ten in-memory samples.
-               -- Preserve raw timing and make the weighting assumption explicit.
-               'sampleWeightMs' VALUE CASE WHEN w.usecs_per_row > 0 THEN w.usecs_per_row / 1000 * 10 END,
+               -- Historical ASH retains roughly one in ten in-memory samples, and
+               -- DBA_HIST's USECS_PER_ROW already carries that retained interval
+               -- (~10 s per row on 19c; V$ASH shows ~1 s). Do not scale it again.
+               'sampleWeightMs' VALUE CASE WHEN w.usecs_per_row > 0 THEN w.usecs_per_row / 1000 END,
                'bEv'     VALUE b.event,
                'bSqlId'  VALUE b.sql_id,
                'bWc'     VALUE b.wait_class,
@@ -242,7 +258,140 @@ BEGIN
        AND w.blocking_session_status IN ('VALID', 'NOT IN WAIT', 'GLOBAL');
   END IF;
 
-  -- 3. Meta JSON.
+  -- 3. SQL details for the statements involved in blocking: what blocked sessions
+  -- ran (sql_id and top-level sql_id) and what each blocker ran in the same sample.
+  -- Full text from DBA_HIST_SQLTEXT, DBA_HIST_SQLSTAT deltas summed over the AWR
+  -- snapshots that overlap the window (per plan hash value), and the plan lines
+  -- from DBA_HIST_SQL_PLAN. AWR keeps only top SQL, so stats/plans may be absent.
+  SELECT dbid INTO l_dbid FROM v$database;
+  SELECT MIN(snap_id), MAX(snap_id), MIN(begin_interval_time), MAX(end_interval_time)
+    INTO l_snap_lo, l_snap_hi, l_snap_begin, l_snap_end
+    FROM dba_hist_snapshot
+   WHERE dbid = l_dbid
+     AND end_interval_time > l_begin
+     AND begin_interval_time < l_end;
+
+  IF l_row_count > 0 AND l_snap_lo IS NOT NULL THEN
+    WITH win AS (
+      SELECT /*+ MATERIALIZE */
+             dbid, snap_id, sample_id, instance_number, session_id, session_serial#,
+             sql_id, top_level_sql_id, blocking_inst_id, blocking_session,
+             blocking_session_serial#, blocking_session_status
+        FROM dba_hist_active_sess_history
+       WHERE dbid = l_dbid
+         AND snap_id BETWEEN l_snap_lo AND l_snap_hi
+         AND sample_time BETWEEN l_begin AND l_end
+    ), blocked AS (
+      SELECT * FROM win
+       WHERE blocking_session IS NOT NULL
+         AND blocking_session_status IN ('VALID', 'NOT IN WAIT', 'GLOBAL')
+    ), holder AS (
+      SELECT a.sql_id, a.top_level_sql_id
+        FROM win a
+       WHERE EXISTS (SELECT 1 FROM blocked w
+                      WHERE w.snap_id = a.snap_id AND w.sample_id = a.sample_id
+                        AND NVL(w.blocking_inst_id, w.instance_number) = a.instance_number
+                        AND w.blocking_session = a.session_id
+                        AND (NVL(w.blocking_session_serial#, 0) = 0
+                             OR w.blocking_session_serial# = a.session_serial#))
+    ), ids AS (
+      SELECT sql_id AS id FROM blocked
+      UNION ALL SELECT top_level_sql_id FROM blocked
+      UNION ALL SELECT sql_id FROM holder
+      UNION ALL SELECT top_level_sql_id FROM holder
+    )
+    SELECT id BULK COLLECT INTO l_sql_ids
+      FROM (SELECT id FROM ids WHERE id IS NOT NULL GROUP BY id ORDER BY COUNT(*) DESC, id)
+     WHERE ROWNUM <= c_max_sql;
+  END IF;
+
+  l_sql_count := l_sql_ids.COUNT;
+  IF l_sql_count > 0 THEN
+    WITH ids AS (
+      SELECT column_value AS id FROM TABLE(l_sql_ids)
+    ), ashp AS (
+      -- ASH samples per plan hash value for every session in the window.
+      SELECT /*+ MATERIALIZE */ a.sql_id AS id, NVL(a.sql_plan_hash_value, 0) AS phv, COUNT(*) AS n
+        FROM dba_hist_active_sess_history a
+       WHERE a.dbid = l_dbid
+         AND a.snap_id BETWEEN l_snap_lo AND l_snap_hi
+         AND a.sample_time BETWEEN l_begin AND l_end
+         AND a.sql_id IN (SELECT id FROM ids)
+       GROUP BY a.sql_id, NVL(a.sql_plan_hash_value, 0)
+    ), stat AS (
+      SELECT /*+ MATERIALIZE */ s.sql_id AS id, s.plan_hash_value AS phv,
+             SUM(s.executions_delta) AS execs, SUM(s.elapsed_time_delta) AS ela,
+             SUM(s.cpu_time_delta) AS cpu, SUM(s.iowait_delta) AS iow,
+             SUM(s.apwait_delta) AS apw, SUM(s.ccwait_delta) AS ccw, SUM(s.clwait_delta) AS clw,
+             SUM(s.buffer_gets_delta) AS gets, SUM(s.disk_reads_delta) AS reads,
+             SUM(s.rows_processed_delta) AS rws, SUM(s.parse_calls_delta) AS parses,
+             MAX(s.parsing_schema_name) AS schema_name, MAX(s.module) AS module,
+             MAX(s.optimizer_cost) AS cost, COUNT(DISTINCT s.snap_id) AS snaps
+        FROM dba_hist_sqlstat s
+       WHERE s.dbid = l_dbid
+         AND s.snap_id BETWEEN l_snap_lo AND l_snap_hi
+         AND s.sql_id IN (SELECT id FROM ids)
+       GROUP BY s.sql_id, s.plan_hash_value
+    ), phvs AS (
+      SELECT id, phv, n,
+             ROW_NUMBER() OVER (PARTITION BY id ORDER BY n DESC, has_stat DESC, phv) AS rn
+        FROM (SELECT NVL(a.id, s.id) AS id, NVL(a.phv, s.phv) AS phv, NVL(a.n, 0) AS n,
+                     NVL2(s.id, 1, 0) AS has_stat
+                FROM ashp a FULL OUTER JOIN stat s ON s.id = a.id AND s.phv = a.phv)
+    )
+    SELECT JSON_OBJECTAGG(KEY i.id VALUE JSON_OBJECT(
+             'text'    VALUE (SELECT SUBSTR(t.sql_text, 1, c_max_text) FROM dba_hist_sqltext t
+                               WHERE t.dbid = l_dbid AND t.sql_id = i.id AND ROWNUM = 1),
+             'textLen' VALUE (SELECT DBMS_LOB.GETLENGTH(t.sql_text) FROM dba_hist_sqltext t
+                               WHERE t.dbid = l_dbid AND t.sql_id = i.id AND ROWNUM = 1),
+             'cmd'     VALUE (SELECT c.command_name FROM dba_hist_sqltext t
+                                JOIN v$sqlcommand c ON c.command_type = t.command_type
+                               WHERE t.dbid = l_dbid AND t.sql_id = i.id AND ROWNUM = 1),
+             'plans'   VALUE (SELECT JSON_ARRAYAGG(JSON_OBJECT(
+                                 'phv'  VALUE p.phv,
+                                 'ash'  VALUE p.n,
+                                 'stat' VALUE (SELECT JSON_OBJECT(
+                                                 'execs' VALUE s.execs, 'elaUs' VALUE s.ela, 'cpuUs' VALUE s.cpu,
+                                                 'iowUs' VALUE s.iow, 'apwUs' VALUE s.apw, 'ccwUs' VALUE s.ccw,
+                                                 'cluwUs' VALUE s.clw, 'gets' VALUE s.gets, 'reads' VALUE s.reads,
+                                                 'rows' VALUE s.rws, 'parses' VALUE s.parses, 'snaps' VALUE s.snaps,
+                                                 'schema' VALUE s.schema_name, 'module' VALUE s.module,
+                                                 'cost' VALUE s.cost
+                                                 ABSENT ON NULL)
+                                                FROM stat s WHERE s.id = p.id AND s.phv = p.phv) FORMAT JSON,
+                                 'lines' VALUE (SELECT JSON_ARRAYAGG(JSON_OBJECT(
+                                                 'id' VALUE pl.id, 'pid' VALUE pl.parent_id, 'd' VALUE pl.depth,
+                                                 'op' VALUE pl.operation, 'opt' VALUE pl.options,
+                                                 'own' VALUE pl.object_owner, 'obj' VALUE pl.object_name,
+                                                 'cost' VALUE pl.cost, 'card' VALUE pl.cardinality,
+                                                 'bytes' VALUE pl.bytes, 'time' VALUE pl.time,
+                                                 'ps' VALUE pl.partition_start, 'pe' VALUE pl.partition_stop,
+                                                 'ap' VALUE SUBSTR(pl.access_predicates, 1, 1000),
+                                                 'fp' VALUE SUBSTR(pl.filter_predicates, 1, 1000)
+                                                 ABSENT ON NULL)
+                                                 ORDER BY pl.id RETURNING CLOB)
+                                                FROM dba_hist_sql_plan pl
+                                               WHERE pl.dbid = l_dbid AND pl.sql_id = p.id
+                                                 AND pl.plan_hash_value = p.phv AND pl.id < c_max_lines
+                                                 AND pl.con_dbid = (SELECT MIN(x.con_dbid) FROM dba_hist_sql_plan x
+                                                                     WHERE x.dbid = l_dbid AND x.sql_id = p.id
+                                                                       AND x.plan_hash_value = p.phv)) FORMAT JSON,
+                                 'linesTotal' VALUE (SELECT COUNT(*) FROM dba_hist_sql_plan pl
+                                                      WHERE pl.dbid = l_dbid AND pl.sql_id = p.id
+                                                        AND pl.plan_hash_value = p.phv
+                                                        AND pl.con_dbid = (SELECT MIN(x.con_dbid) FROM dba_hist_sql_plan x
+                                                                            WHERE x.dbid = l_dbid AND x.sql_id = p.id
+                                                                              AND x.plan_hash_value = p.phv))
+                                 ABSENT ON NULL RETURNING CLOB)
+                                 ORDER BY p.n DESC, p.phv RETURNING CLOB)
+                               FROM phvs p WHERE p.id = i.id AND p.rn <= c_max_plans) FORMAT JSON
+             ABSENT ON NULL RETURNING CLOB)
+           RETURNING CLOB)
+      INTO l_sql_info
+      FROM ids i;
+  END IF;
+
+  -- 4. Meta JSON.
   SELECT JSON_OBJECT(
            'dbName'      VALUE (SELECT name FROM v$database),
            'dbId'        VALUE (SELECT dbid FROM v$database),
@@ -251,10 +400,22 @@ BEGIN
            'generatedAt' VALUE TO_CHAR(SYSTIMESTAMP, 'YYYY-MM-DD"T"HH24:MI:SS'),
            'rowCount'    VALUE l_row_count,
            -- USECS_PER_ROW is available from 12.2 (also required by JSON SQL).
-           -- It describes the in-memory sampling interval, not the retained gap.
+           -- In DBA_HIST it already reflects the retained ~10 s interval.
            'sampleCadenceMs' VALUE 10000,
-           'sampleWeightFactor' VALUE 10,
-           'sampleWeightSource' VALUE 'USECS_PER_ROW x 10 historical retention estimate',
+           'sampleWeightFactor' VALUE 1,
+           'sampleWeightSource' VALUE 'DBA_HIST USECS_PER_ROW (retained-sample interval)',
+           -- Full SQL details for the statements involved in blocking (step 3).
+           'sqlInfo'     VALUE l_sql_info FORMAT JSON,
+           -- (PLS_INTEGER is not a JSON input type: TO_NUMBER makes them NUMBER.)
+           'sqlInfoLimits' VALUE JSON_OBJECT('maxSql' VALUE TO_NUMBER(c_max_sql),
+                                             'maxText' VALUE TO_NUMBER(c_max_text),
+                                             'maxPlans' VALUE TO_NUMBER(c_max_plans),
+                                             'maxLines' VALUE TO_NUMBER(c_max_lines),
+                                             'sqlCount' VALUE TO_NUMBER(l_sql_count)),
+           'awrSnaps'    VALUE CASE WHEN l_snap_lo IS NOT NULL THEN JSON_OBJECT(
+                             'from'  VALUE l_snap_lo, 'to' VALUE l_snap_hi,
+                             'begin' VALUE TO_CHAR(l_snap_begin, 'YYYY-MM-DD"T"HH24:MI:SS'),
+                             'end'   VALUE TO_CHAR(l_snap_end,   'YYYY-MM-DD"T"HH24:MI:SS')) END,
            -- sql_id -> first 200 chars of the statement, for every SQL that ran
            -- in the window (superset of waiter + blocker SQL ids), so the report
            -- can show what the SQL was without a trip back to the DB.
@@ -283,7 +444,7 @@ BEGIN
     INTO l_meta
     FROM dual;
 
-  -- 4. Emit both documents; run_report.sh does the template splice client-side.
+  -- 5. Emit both documents; run_report.sh does the template splice client-side.
   print_clob('META_JSON', l_meta);
   print_clob('DATA_JSON', l_data);
 

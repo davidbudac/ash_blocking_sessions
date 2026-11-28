@@ -4,53 +4,137 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ASH Blocking Sessions Timeline</title>
+  <script>
+    // Theme before first paint: an explicit choice from the header toggle (stored per browser);
+    // without one the CSS follows prefers-color-scheme.
+    try { var t = localStorage.getItem('ash-report-theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+  </script>
   <style>
+    /* Theme tokens. Light by default; dark from the OS setting unless the header toggle chose
+       one (html[data-theme]), and always when the toggle chose dark. */
     :root {
       --bg: #fafbfc;
       --card: #ffffff;
+      --panel: #f5f7f9;
+      --panel-2: #fbfcfd;
       --ink: #2c3e50;
+      --ink-2: #4a5663;
       --muted: #7a8694;
+      --faint: #b5bec7;
       --line: #e1e4e8;
+      --line-soft: #f0f2f4;
+      --field-line: #c9d2db;
       --accent: #2980b9;
+      --accent-ink: #2c5f86;
+      --accent-line: #9cc3e0;
+      --hover: #f0f7fc;
+      --sel-bg: #eef5fb;
       --warn: #c0392b;
       --chain: #e67e22;
       --header-bg: #2c3e50;
-      --controls-bg: #34495e;
+      --gray-bg: #eef1f4; --gray-ink: #34495e;
+      --red-bg: #fadbd8; --red-ink: #922b21;
+      --amber-bg: #fdebd0; --amber-ink: #9c640c;
+      --green-bg: #d4efdf; --green-ink: #196f3d;
+      --blue-bg: #d6eaf8; --blue-ink: #1f618d;
+      --hint-bg: #fff8e1; --hint-ink: #7d5a00;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+      --bg: #11161c;
+      --card: #19202a;
+      --panel: #1f2731;
+      --panel-2: #1c242e;
+      --ink: #dbe2ea;
+      --ink-2: #b3bfcc;
+      --muted: #8a97a6;
+      --faint: #4f5c6a;
+      --line: #2e3946;
+      --line-soft: #252f3a;
+      --field-line: #3c4958;
+      --accent: #5dade2;
+      --accent-ink: #9fd0f2;
+      --accent-line: #2f5878;
+      --hover: #22303d;
+      --sel-bg: #1c3347;
+      --warn: #ec7063;
+      --chain: #f0a35c;
+      --header-bg: #0b1015;
+      --gray-bg: #2a3440; --gray-ink: #c5d0db;
+      --red-bg: #4b2323; --red-ink: #f5b7b1;
+      --amber-bg: #4a3519; --amber-ink: #f8c58c;
+      --green-bg: #1d3b2a; --green-ink: #a3dcb8;
+      --blue-bg: #1b3850; --blue-ink: #a9d2f0;
+      --hint-bg: #3a3115; --hint-ink: #f3d98b;
+      color-scheme: dark;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #11161c;
+      --card: #19202a;
+      --panel: #1f2731;
+      --panel-2: #1c242e;
+      --ink: #dbe2ea;
+      --ink-2: #b3bfcc;
+      --muted: #8a97a6;
+      --faint: #4f5c6a;
+      --line: #2e3946;
+      --line-soft: #252f3a;
+      --field-line: #3c4958;
+      --accent: #5dade2;
+      --accent-ink: #9fd0f2;
+      --accent-line: #2f5878;
+      --hover: #22303d;
+      --sel-bg: #1c3347;
+      --warn: #ec7063;
+      --chain: #f0a35c;
+      --header-bg: #0b1015;
+      --gray-bg: #2a3440; --gray-ink: #c5d0db;
+      --red-bg: #4b2323; --red-ink: #f5b7b1;
+      --amber-bg: #4a3519; --amber-ink: #f8c58c;
+      --green-bg: #1d3b2a; --green-ink: #a3dcb8;
+      --blue-bg: #1b3850; --blue-ink: #a9d2f0;
+      --hint-bg: #3a3115; --hint-ink: #f3d98b;
+      color-scheme: dark;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--bg); font-size: 13px; }
-    header { background: var(--header-bg); color: #ecf0f1; padding: 14px 22px; }
+    header { background: var(--header-bg); color: #ecf0f1; padding: 14px 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+    .hd-main { flex: 1 1 20rem; min-inline-size: 0; }
+    .hd-btn { padding: 4px 10px; border: 1px solid #5d7286; border-radius: 4px; background: transparent; color: #d6e4f0; font: inherit; font-size: 12px; cursor: pointer; }
+    .hd-btn:active { transform: scale(.97); }
+    @media (hover: hover) and (pointer: fine) { .hd-btn:hover { background: #34495e; color: #fff; } }
+    .hd-repo { padding: 4px 10px; border: 1px solid #5d7286; border-radius: 4px; color: #d6e4f0; font-size: 12px; text-decoration: none; overflow-wrap: anywhere; }
+    @media (hover: hover) and (pointer: fine) { .hd-repo:hover { background: #34495e; color: #fff; } }
+    .site-foot { margin: 8px 22px 28px; padding-block-start: 12px; border-block-start: 1px solid var(--line); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+    .site-foot a { color: var(--accent); }
     header h1 { margin: 0; font-size: 18px; font-weight: 500; letter-spacing: 0.2px; }
     header .meta { font-size: 12px; color: #bdc3c7; margin-top: 4px; }
-    .controls { background: var(--controls-bg); padding: 10px 22px; color: #ecf0f1; font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
-    .controls label { display: inline-flex; align-items: center; gap: 6px; }
-    .controls select, .controls input[type=number], .controls input[type=search] { padding: 3px 6px; border: 1px solid #4a5d70; border-radius: 3px; background: #fff; color: var(--ink); font-size: 12px; }
-    .controls input[type=number] { width: 60px; }
-    .controls input[type=search] { width: 230px; }
     section { background: var(--card); margin: 16px 22px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 5px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
-    section h2 { font-size: 13px; margin: 0 0 10px 0; color: #555; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
+    section h2 { font-size: 13px; margin: 0 0 10px 0; color: var(--ink-2); font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
     .scrubber { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 12px; color: var(--muted); }
     .scrubber input[type=range] { flex: 1; }
-    .scrubber button { padding: 2px 10px; border: 1px solid #bbb; background: #f8f9fa; border-radius: 3px; cursor: pointer; font-size: 13px; }
-    .scrubber button:hover { background: #eef; }
-    .scrubber select { padding: 2px 4px; border: 1px solid #bbb; background: #f8f9fa; border-radius: 3px; font-size: 12px; color: var(--ink); }
+    .scrubber button { padding: 2px 10px; border: 1px solid var(--field-line); background: var(--panel); border-radius: 3px; cursor: pointer; font-size: 13px; }
+    .scrubber button:hover { background: var(--hover); }
+    .scrubber select { padding: 2px 4px; border: 1px solid var(--field-line); background: var(--panel); border-radius: 3px; font-size: 12px; color: var(--ink); }
     .empty { color: var(--muted); font-style: italic; padding: 30px 16px; text-align: center; font-size: 13px; }
     table.samples { font-size: 11.5px; border-collapse: collapse; width: 100%; margin-top: 6px; }
-    table.samples th, table.samples td { padding: 4px 7px; border-bottom: 1px solid #f0f0f0; text-align: left; vertical-align: top; }
-    table.samples th { background: #f5f5f5; font-weight: 600; color: #555; position: sticky; top: 0; }
-    table.samples tr:hover td { background: #fbfcfd; }
-    .pill { display: inline-block; padding: 1px 6px; border-radius: 8px; background: #ecf0f1; color: #34495e; font-size: 11px; }
-    .pill.warn { background: #fadbd8; color: #922b21; }
-    .pill.chain { background: #fdebd0; color: #9c640c; }
-    .pill.ok { background: #d4efdf; color: #196f3d; }
+    table.samples th, table.samples td { padding: 4px 7px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
+    table.samples th { background: var(--panel); font-weight: 600; color: var(--ink-2); position: sticky; top: 0; }
+    table.samples tr:hover td { background: var(--panel-2); }
+    .pill { display: inline-block; padding: 1px 6px; border-radius: 8px; background: var(--gray-bg); color: var(--ink-2); font-size: 11px; }
+    .pill.warn { background: var(--red-bg); color: var(--red-ink); }
+    .pill.chain { background: var(--amber-bg); color: var(--amber-ink); }
+    .pill.ok { background: var(--green-bg); color: var(--green-ink); }
     .footnote { font-size: 11px; color: var(--muted); margin-top: 6px; }
     /* Blocking tree panel is keyboard-focusable (arrow keys step samples); show a subtle cue */
     #treePanel { outline: none; }
-    #treePanel:focus-visible, #treePanel:focus-within { border-color: #9db4c8; box-shadow: 0 0 0 2px rgba(41,128,185,0.18); }
+    #treePanel:focus-visible, #treePanel:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 2px rgba(41,128,185,0.18); }
     /* Full-screen tree (Fullscreen API on the panel, or a fixed overlay where it's missing):
        the chart takes whatever height the header and footnote leave over. */
-    #treePanel.tree-fs { display: flex; flex-direction: column; background: #fff; overflow: auto; margin: 0; border-radius: 0; }
+    #treePanel.tree-fs { display: flex; flex-direction: column; background: var(--card); overflow: auto; margin: 0; border-radius: 0; }
     #treePanel.tree-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1000; }
     #treePanel.tree-fs #chart-tree { flex: 1 1 0; height: auto !important; resize: none; }
     /* Structured tree tooltips: bounded width, readable type, scrollable long evidence. */
@@ -64,80 +148,126 @@
     .tree-tip-heading { font-size: 14px; font-weight: 700; margin-block-end: 6px; }
     .tree-tip-facts { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 5px 12px; margin: 0; }
     .tree-tip-counts { grid-template-columns: minmax(0, 1fr) auto; }
-    .tree-tip-facts dt { color: oklch(0.48 0.02 250); }
+    .tree-tip-facts dt { color: var(--muted); }
     .tree-tip-facts dd { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
     .tree-tip code { font-size: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     .tree-tip-sql { margin-block-start: 8px; padding: 9px 10px; border-radius: 5px; background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; }
     .tree-tip-footer { margin-block-start: 12px; color: var(--accent); }
 
-    /* Hierarchical blocker -> waiter list in the sample detail */
-    ul.chain-tree, ul.chain-tree ul { list-style: none; margin: 0; padding: 0; }
-    ul.chain-tree ul { margin-left: 10px; padding-left: 12px; border-left: 1px solid #e3e7ea; }
-    ul.chain-tree li { margin: 3px 0; }
-    .ct-node { display: flex; align-items: baseline; gap: 7px; padding: 4px 7px; border-radius: 6px; background: #fafbfc; border: 1px solid #eef1f3; }
-    .ct-node:hover { background: #f3f7fb; }
-    .ct-dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; margin-top: 4px; }
-    .ct-main { flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 1.45; }
-    .ct-sid { font-weight: 600; color: #2c3e50; }
-    .ct-role { font-size: 10px; text-transform: uppercase; letter-spacing: .03em; padding: 0 5px; border-radius: 7px; }
-    .ct-role.root { background: #fadbd8; color: #922b21; }
-    .ct-role.mid  { background: #fdebd0; color: #9c640c; }
-    .ct-role.leaf { background: #d6eaf8; color: #1f618d; }
-    .ct-ident { color: #34495e; }
-    .ct-act { color: #555; }
-    .ct-meta { color: var(--muted); font-size: 11px; }
-    .ct-meta code { background: #eef1f3; padding: 0 4px; border-radius: 3px; }
-    .ct-wc { font-size: 10px; color: #7f8c8d; }
+    /* Sample detail: blocker -> waiter tree table */
+    .st-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; font-size: 12px; color: var(--ink-2); margin-block-end: 8px; }
+    .st-tools { margin-inline-start: auto; display: inline-flex; gap: 6px; }
+    .st-tools button { font: inherit; font-size: 11px; padding: 1px 8px; cursor: pointer; }
+    .st-scroll { max-height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: 5px; }
+    table.st-table { border-collapse: collapse; inline-size: 100%; font-size: 12px; }
+    .st-table th { position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--ink-2); font-weight: 600; text-align: start; padding: 5px 8px; border-block-end: 1px solid var(--line); white-space: nowrap; }
+    .st-table td { padding: 4px 8px; border-block-end: 1px solid var(--line-soft); vertical-align: top; }
+    .st-row { cursor: pointer; }
+    .st-row:hover > td { background: var(--hover); }
+    .st-row[aria-expanded="true"] > td { background: var(--sel-bg); }
+    .st-group .st-lab { color: var(--blue-ink); }
+    .st-sess { white-space: nowrap; }
+    .st-tw { white-space: nowrap; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+    .st-caret { display: inline-block; inline-size: 13px; color: var(--muted); }
+    .st-glyph { display: inline-block; color: var(--faint); margin-inline-end: 3px; box-sizing: content-box; }
+    .st-lab { font-weight: 600; color: var(--ink); }
+    .st-sw { display: inline-block; inline-size: 8px; block-size: 8px; border-radius: 2px; margin-inline-end: 5px; }
+    .st-muted { color: var(--muted); font-size: 11px; }
+    .st-detail > td { background: var(--panel-2); padding: 8px 12px 10px 30px; }
+    .st-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px 24px; }
+    .st-sec { font-weight: 600; color: var(--ink-2); margin-block-end: 2px; }
+    .st-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 1px 10px; margin: 0; }
+    .st-dl dt { color: var(--muted); }
+    .st-dl dd { margin: 0; overflow-wrap: anywhere; }
+    .st-actions { margin-block-start: 6px; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; }
+    .st-table a, .st-detail a { color: var(--accent); }
+    .st-table code { font-size: 11.5px; }
+    .ct-dot { display: inline-block; inline-size: 8px; block-size: 8px; border-radius: 50%; margin-inline-end: 6px; }
+    .ct-role { font-size: 10.5px; padding: 0 6px; border-radius: 7px; white-space: nowrap; }
+    .ct-role.root { background: var(--red-bg); color: var(--red-ink); }
+    .ct-role.mid  { background: var(--amber-bg); color: var(--amber-ink); }
+    .ct-role.leaf { background: var(--blue-bg); color: var(--blue-ink); }
+
+    /* SQL involved in blocking */
+    .sq-ctl { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 12px; margin-block-end: 8px; }
+    .sq-ctl label { display: inline-flex; gap: 5px; align-items: center; }
+    .sq-ctl input[type=search] { inline-size: min(260px, 60vw); }
+    .sq-item { border: 1px solid var(--line); border-radius: 5px; margin-block-end: 6px; background: var(--card); }
+    .sq-item[open] { border-color: var(--accent-line); }
+    .sq-item > summary { cursor: pointer; padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 12px; }
+    .sq-item > summary::before { content: '▸'; color: var(--muted); inline-size: 10px; }
+    .sq-item[open] > summary::before { content: '▾'; }
+    .sq-item > summary::-webkit-details-marker { display: none; }
+    .sq-item.at > summary { box-shadow: inset 3px 0 0 var(--accent); }
+    .sq-cmd { color: var(--muted); font-size: 11px; }
+    .sq-chip { font-size: 11px; padding: 0 7px; border-radius: 8px; background: var(--gray-bg); color: var(--ink-2); white-space: nowrap; }
+    .sq-chip.w { background: var(--blue-bg); color: var(--blue-ink); }
+    .sq-chip.h { background: var(--red-bg); color: var(--red-ink); }
+    .sq-at { font-size: 11px; color: var(--accent); white-space: nowrap; }
+    .sq-snip { flex: 1 1 240px; min-inline-size: 0; color: var(--ink-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sq-body { padding: 4px 12px 12px; border-block-start: 1px solid var(--line); font-size: 12px; }
+    .sq-body .sqlbox pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; }
+    .sq-plan-h { margin-block: 14px 4px; }
+    .sq-scroll { overflow-x: auto; }
+    table.sq-stats, table.sq-plan { border-collapse: collapse; font-size: 11.5px; margin-block: 4px; }
+    .sq-stats th, .sq-stats td, .sq-plan th, .sq-plan td { padding: 2px 12px 2px 0; text-align: end; border-block-end: 1px solid var(--line-soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .sq-stats th, .sq-plan th { color: var(--muted); font-weight: 600; }
+    .sq-stats .l, .sq-plan .l { text-align: start; }
+    .sq-plan td.op { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .sq-preds { margin: 4px 0 0; font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); }
+    .sq-body a { color: var(--accent); }
 
     /* Copy-paste SQL boxes */
-    .sqlbox { margin-top: 8px; border: 1px solid var(--line); border-radius: 5px; background: #f8f9fb; }
-    .sqlbox-head { display: flex; align-items: center; justify-content: space-between; padding: 5px 10px; font-size: 11.5px; color: #555; border-bottom: 1px solid var(--line); }
-    .sqlbox pre { margin: 0; padding: 10px 12px; font-size: 11px; line-height: 1.45; max-height: 420px; overflow: auto; white-space: pre; color: #1f2d3a; }
-    .copy-btn { font-size: 11px; padding: 2px 10px; border: 1px solid #9cc3e0; background: #fff; color: #2c5f86; border-radius: 4px; cursor: pointer; }
-    .copy-btn:hover { background: #f0f7fc; }
-    .ct-hint { margin-top: 3px; font-size: 11px; color: #7d5a00; background: #fff8e1; border-left: 3px solid #f1c40f; padding: 2px 7px; border-radius: 0 4px 4px 0; }
-    .ct-kv { color: #34495e; font-size: 11px; }
-    .ct-kv b { font-weight: 600; color: #2c3e50; }
-
-    /* Key-findings hero */
-    section.summary { border-left: 4px solid var(--warn); }
-    .kpis { display: flex; flex-wrap: wrap; gap: 10px; }
-    .kpi { flex: 1 1 120px; min-width: 110px; background: #f7f9fb; border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px; }
-    .kpi .num { font-size: 23px; font-weight: 700; color: var(--ink); line-height: 1.05; }
-    .kpi .lbl { font-size: 10.5px; color: var(--muted); margin-top: 3px; text-transform: uppercase; letter-spacing: 0.4px; }
-    .kpi.alert { background: #fdf3f2; border-color: #f0c9c4; }
-    .kpi.alert .num { color: var(--warn); }
-    .findings { margin-top: 13px; font-size: 13px; line-height: 1.65; color: #3a4654; }
-    .findings .lead { font-size: 14px; margin-bottom: 4px; }
-    .findings b { color: var(--ink); }
-    .findings code { background: #eef1f4; padding: 0 4px; border-radius: 3px; font-size: 12px; }
+    .sqlbox { margin-top: 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); }
+    .sqlbox-head { display: flex; align-items: center; justify-content: space-between; padding: 5px 10px; font-size: 11.5px; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+    .sqlbox pre { margin: 0; padding: 10px 12px; font-size: 11px; line-height: 1.45; max-height: 420px; overflow: auto; white-space: pre; color: var(--ink); }
+    .copy-btn { font-size: 11px; padding: 2px 10px; border: 1px solid var(--accent-line); background: var(--card); color: var(--accent-ink); border-radius: 4px; cursor: pointer; }
+    .copy-btn:hover { background: var(--hover); }
+    .ct-hint { margin-top: 3px; font-size: 11px; color: var(--hint-ink); background: var(--hint-bg); border-left: 3px solid #f1c40f; padding: 2px 7px; border-radius: 0 4px 4px 0; }
 
     /* Focused-sample banner */
-    .sample-sel { font-size: 12px; background: #eef5fb; border: 1px solid #cfe2f3; color: #2c5f86;
+    .sample-sel { font-size: 12px; background: var(--sel-bg); border: 1px solid var(--accent-line); color: var(--accent-ink);
       border-radius: 5px; padding: 7px 12px; margin-bottom: 8px; display: flex; align-items: center;
       gap: 12px; flex-wrap: wrap; }
-    .sample-sel button { font-size: 11px; padding: 2px 10px; border: 1px solid #9cc3e0; background: #fff;
-      color: #2c5f86; border-radius: 4px; cursor: pointer; }
-    .sample-sel button:hover { background: #f0f7fc; }
+    .sample-sel button { font-size: 11px; padding: 2px 10px; border: 1px solid var(--accent-line); background: var(--card);
+      color: var(--accent-ink); border-radius: 4px; cursor: pointer; }
+    .sample-sel button:hover { background: var(--hover); }
 
     /* Section group dividers */
     .group-label { margin: 22px 22px 0; font-size: 11px; font-weight: 700; letter-spacing: 0.8px;
-      text-transform: uppercase; color: #8a97a5; display: flex; align-items: center; gap: 12px; }
+      text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 12px; }
     .group-label::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-    .scope-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
-    #investigation label { display: inline-flex; flex-direction: column; gap: 4px; max-inline-size: 100%; }
-    #investigation select { max-inline-size: min(100%, 24rem); min-block-size: 36px; }
-    #investigation button { min-block-size: 36px; }
-    #investigation button:active { transform: scale(.98); }
-    .episode-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
-    #investigation .episode-controls label { flex: 1 1 24rem; min-inline-size: 0; }
-    #episodeSelect { inline-size: 100%; min-inline-size: 0; }
-    #investigation #episodeSelect { max-inline-size: 100%; }
-    #investigation .redact-control { flex-direction: row; align-items: center; }
-    #investigation .brief-fallback { display: flex; inline-size: 100%; margin-block-start: 12px; }
-    #briefText { inline-size: 100%; box-sizing: border-box; }
+    /* Investigation panel: scope, display, find and export in one place */
+    .inv-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin-block-end: 10px; }
+    .inv-head h2 { margin: 0; }
+    .inv-status { margin: 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+    .inv-grid { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; }
+    .inv-group { flex: 1 1 15rem; min-inline-size: 0; margin: 0; padding: 6px 12px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+    .inv-scope { flex: 3 1 28rem; }
+    .inv-view { flex: 2 1 18rem; }
+    .inv-col { flex: 1.5 1 16rem; min-inline-size: 0; display: flex; flex-wrap: wrap; align-content: start; gap: 12px; }
+    .inv-col > .inv-group { flex: 1 1 15rem; }
+    .inv-find .inv-hint { margin-block-start: 4px; }
+    .inv-group > legend { padding: 0 4px; font-size: 12px; font-weight: 600; color: var(--ink); }
+    .inv-fields { display: grid; gap: 8px 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr)); }
+    .inv-fields label, .inv-search { display: flex; flex-direction: column; gap: 3px; min-inline-size: 0; font-size: 11.5px; color: var(--muted); }
+    .inv-fields .inv-wide { grid-column: 1 / -1; }
+    .inv select, .inv input[type=search], .inv input[type=number] { inline-size: 100%; min-inline-size: 0; min-block-size: 32px; padding: 3px 6px;
+      border: 1px solid var(--field-line); border-radius: 4px; background: var(--card); color: var(--ink); font: inherit; font-size: 12.5px; }
+    .inv-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-block-start: 10px; }
+    .inv button { min-block-size: 32px; padding: 3px 12px; border: 1px solid var(--accent-line); border-radius: 4px; background: var(--card); color: var(--accent-ink); font: inherit; font-size: 12.5px; cursor: pointer; }
+    @media (hover: hover) and (pointer: fine) { .inv button:hover:not(:disabled) { background: var(--hover); } }
+    .inv button:active:not(:disabled) { transform: scale(.98); }
+    .inv button:disabled, .inv select:disabled { opacity: .55; cursor: default; }
+    .inv-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+    .inv-hint { margin: 8px 0 0; font-size: 11px; line-height: 1.45; color: var(--muted); }
+    .inv-about { margin-block-start: 8px; font-size: 12px; color: var(--ink-2); }
+    .inv-about > summary { cursor: pointer; }
+    .inv-about p { margin: 6px 0 0; line-height: 1.5; }
+    .inv-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: clip; clip-path: inset(50%); white-space: nowrap; }
+    #briefText { inline-size: 100%; box-sizing: border-box; margin-block-start: 6px; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
     .scrubber, .scrubber .zoomctl { flex-wrap: wrap; max-inline-size: 100%; }
-    #treeChain, .ct-main, .findings { overflow-wrap: anywhere; }
+    #treeChain { overflow-wrap: anywhere; }
     .chart-scroll { overflow-x: auto; overscroll-behavior-inline: contain; }
     .lanes-view { overflow-x: auto; overscroll-behavior-inline: contain; }
     .lanes-view svg, .graph-view svg { display: block; }
@@ -145,15 +275,16 @@
     .view-ctl label { display: inline-flex; gap: 4px; align-items: center; }
     .view-ctl select, .view-ctl button, .scrubber select { font: inherit; font-size: 12px; }
     #treePanel[data-mode="stable"] .classic-only, #treePanel[data-mode="classic"] .stable-only { display: none; }
+    .hl-toggle { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; font-size: 12px; color: var(--ink); cursor: pointer; }
     #treePanel[data-mode="stable"] #chart-tree { display: none; }
     #treePanel[data-mode="classic"] #graph-view { display: none; }
     #selCards:empty { display: none; }
-    .sel-card { border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px; margin-block-end: 8px; font-size: 12px; background: #fcfdfe; }
+    .sel-card { border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px; margin-block-end: 8px; font-size: 12px; background: var(--panel-2); }
     .sel-card > div { margin: 3px 0; overflow-wrap: anywhere; }
     .sc-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
     .sc-close { margin-inline-start: auto; font: inherit; cursor: pointer; }
     .sc-muted { color: var(--muted); }
-    .sc-warn { color: #b9770e; }
+    .sc-warn { color: var(--amber-ink); }
     .sc-sw { display: inline-block; inline-size: 9px; block-size: 9px; border-radius: 2px; margin-inline-end: 3px; vertical-align: -1px; }
     .sc-scroll { overflow-x: auto; }
     .sc-table { border-collapse: collapse; inline-size: 100%; margin: 6px 0; }
@@ -166,67 +297,103 @@
 </head>
 <body>
   <header>
-    <h1>ASH Blocking Sessions Timeline</h1>
-    <div class="meta" id="meta">loading…</div>
+    <div class="hd-main">
+      <h1>ASH Blocking Sessions Timeline</h1>
+      <div class="meta" id="meta">loading…</div>
+    </div>
+    <button type="button" class="hd-btn" id="themeToggle" aria-pressed="false" title="Switch between light and dark (follows the system setting until you choose)">Dark mode</button>
+    <a class="hd-repo" href="https://github.com/davidbudac/ash_blocking_sessions" target="_blank" rel="noopener noreferrer" title="Source code, documentation and issues">davidbudac/ash_blocking_sessions on GitHub ↗</a>
   </header>
-  <div class="controls">
-    <label>Color by:
-      <select id="colorBy">
-        <option value="event" selected>Waiter event</option>
-        <option value="blocker">Blocker SID</option>
-        <option value="waitClass">Wait class</option>
-        <option value="user">Username</option>
-        <option value="prog">Program</option>
-        <option value="module">Module</option>
-        <option value="action">Action</option>
-      </select>
-    </label>
-    <label title="Rows the session timeline expands before smaller chains collapse to one summary row (chains are never hidden)">Lane budget: <input id="topN" type="number" value="34" min="5" max="200"></label>
-    <select id="laneStack" title="Group 3+ similar pure waiters (same blocker, module/action and wait event) into one ×N row, in the timeline and the graph">
-      <option value="auto" selected>Group similar waiters</option>
-      <option value="always">Group similar waiters (always)</option>
-      <option value="never">Show every session</option>
-    </select>
-    <fieldset id="idToggles" style="display:inline-flex; gap:10px; padding:2px 8px; margin:0; border:1px solid #4a5d70; border-radius:3px; align-items:center; color:#ecf0f1;">
-      <legend style="padding:0 4px; font-size:11px; color:#bdc3c7;">Show on labels</legend>
-      <label style="display:inline-flex; gap:3px; align-items:center;"><input type="checkbox" data-id="user" checked>user</label>
-      <label style="display:inline-flex; gap:3px; align-items:center;"><input type="checkbox" data-id="prog">program</label>
-      <label style="display:inline-flex; gap:3px; align-items:center;"><input type="checkbox" data-id="module" checked>module</label>
-      <label style="display:inline-flex; gap:3px; align-items:center;"><input type="checkbox" data-id="action">action</label>
-    </fieldset>
-    <label>Find: <input id="sessSearch" type="search" placeholder="Find SID, user, module, SQL id…" autocomplete="off"></label>
-    <span id="sessMatch" style="color:#bdc3c7;"></span>
-    <span style="margin-left:auto; color:#bdc3c7;" id="counter"></span>
-  </div>
-  <!-- ① At-a-glance: the answer, before any chart -->
-  <section id="investigation">
-    <h2>Investigation scope</h2>
-    <div class="scope-controls">
-      <label>PDB / container <select id="filterContainer"><option value="">All</option></select></label>
-      <label>Service <select id="filterService"><option value="">All</option></select></label>
-      <label>Module <select id="filterModule"><option value="">All</option></select></label>
-      <label>Object <select id="filterObject"><option value="">All</option></select></label>
-      <label>SQL ID <select id="filterSql"><option value="">All</option></select></label>
-      <button type="button" id="scopeReset">Reset scope</button>
+  <section id="investigation" class="inv" aria-labelledby="invTitle">
+    <div class="inv-head">
+      <h2 id="invTitle">Investigation</h2>
+      <p id="scopeCount" class="inv-status" aria-live="polite"></p>
     </div>
-    <p>Filters match waiter fields exactly and combine with AND. Referenced blocker identities and enrichment remain as context; other waiter rows are excluded. Session Find remains separate highlighting.</p>
-    <p id="scopeCount" aria-live="polite"></p>
-    <div class="episode-controls">
-      <label>Contention episode <select id="episodeSelect"><option value="">All episodes</option></select></label>
-      <button type="button" id="episodeClear">Clear episode</button>
+    <div class="inv-grid">
+      <fieldset class="inv-group inv-scope">
+        <legend>Scope</legend>
+        <div class="inv-fields">
+          <label>Container (PDB) <select id="filterContainer"><option value="">All</option></select></label>
+          <label>Service <select id="filterService"><option value="">All</option></select></label>
+          <label>Module <select id="filterModule"><option value="">All</option></select></label>
+          <label>Object <select id="filterObject"><option value="">All</option></select></label>
+          <label>SQL ID <select id="filterSql"><option value="">All</option></select></label>
+          <label class="inv-wide">Contention episode <select id="episodeSelect"><option value="">All episodes</option></select></label>
+        </div>
+        <div class="inv-actions">
+          <button type="button" id="scopeReset">Reset scope</button>
+          <button type="button" id="episodeClear">Clear episode</button>
+        </div>
+        <details class="inv-about"><summary>How scope and episodes work</summary>
+          <p>Filters match waiter fields exactly and combine with AND. Referenced blocker identities and enrichment remain as context; other waiter rows are excluded. Find only highlights.</p>
+          <p id="episodeNote"></p>
+        </details>
+      </fieldset>
+      <fieldset class="inv-group inv-view">
+        <legend>Display</legend>
+        <div class="inv-fields">
+          <label>Color by
+            <select id="colorBy">
+              <option value="event" selected>Waiter event</option>
+              <option value="blocker">Blocker SID</option>
+              <option value="waitClass">Wait class</option>
+              <option value="user">Username</option>
+              <option value="prog">Program</option>
+              <option value="module">Module</option>
+              <option value="action">Action</option>
+            </select>
+          </label>
+          <label title="What names a session in the timeline, the graph, the classic tree, the cards and the sample detail. Values are each session's most frequent over the window, so labels never jump while you step; full values are in the tooltips and the sample detail.">Session label
+            <select id="labelPreset">
+              <option value="id,user,module" selected>SID · user · module</option>
+              <option value="id">SID only</option>
+              <option value="id,user">SID · user</option>
+              <option value="id,prog">SID · program</option>
+              <option value="id,user,prog">SID · user · program</option>
+              <option value="id,module,action">SID · module/action</option>
+              <option value="id,sqlId">SID · SQL id</option>
+              <option value="id,user,sqlId">SID · user · SQL id</option>
+              <option value="id,plsql">SID · PL/SQL entry</option>
+              <option value="id,client">SID · client id</option>
+              <option value="user,module">user · module</option>
+              <option value="user,prog">user · program</option>
+              <option value="module,action">module/action</option>
+              <option value="prog,mach">program · machine</option>
+              <option value="svc,module">service · module</option>
+              <option value="sqlId,module">SQL id · module</option>
+            </select>
+          </label>
+          <label title="Fold 3+ similar pure waiters (same blocker, module/action and wait event) into one ×N row, in the timeline and the graph">Similar waiters
+            <select id="laneStack">
+              <option value="auto" selected>Fold 3+ into ×N rows</option>
+              <option value="never">Show every session</option>
+            </select>
+          </label>
+          <label title="Rows the session timeline expands before smaller chains collapse to one summary row (chains are never hidden)">Lane budget <input id="topN" type="number" value="34" min="5" max="200"></label>
+        </div>
+      </fieldset>
+      <div class="inv-col">
+      <fieldset class="inv-group inv-find">
+        <legend>Find session</legend>
+        <label class="inv-search"><span class="inv-sr">Find a session</span><input id="sessSearch" type="search" placeholder="SID, user, module, program, SQL id…" autocomplete="off"></label>
+        <p id="sessMatch" class="inv-status" aria-live="polite"></p>
+        <p class="inv-hint">Matches are ringed in the timeline and the graph. Enter jumps to the next sample with a match.</p>
+      </fieldset>
+      <fieldset class="inv-group inv-export">
+        <legend>Export</legend>
+        <div class="inv-actions">
+          <button type="button" id="briefDownload" title="Markdown with the current scope, the selected sample or chain evidence and investigation SQL">Download incident brief</button>
+          <label class="inv-check" title="Omit all identifiers, timestamps and SQL from the brief"><input type="checkbox" id="briefRedact"> Aggregate counts only</label>
+        </div>
+        <details class="inv-about"><summary>Brief as selectable text</summary>
+          <textarea id="briefText" readonly rows="10" aria-label="Incident brief (Markdown)"></textarea>
+        </details>
+        <details class="inv-about"><summary>SQL for the whole window</summary>
+          <div id="windowSqlBox"></div>
+        </details>
+      </fieldset>
+      </div>
     </div>
-    <p id="episodeNote"></p>
-    <details><summary>Incident brief export</summary>
-      <label class="redact-control"><input type="checkbox" id="briefRedact"> Redact: aggregate counts only</label>
-      <button type="button" id="briefDownload">Download Markdown</button>
-      <p>Includes current waiter / episode scope and selected sample / chain evidence. Redaction omits all identifiers, timestamps, SQL and descriptive fields.</p>
-      <label class="brief-fallback">Selectable Markdown fallback <textarea id="briefText" readonly rows="10"></textarea></label>
-    </details>
-  </section>
-  <section class="summary">
-    <h2>Key findings — current investigation scope</h2>
-    <div class="kpis" id="kpis"></div>
-    <div class="findings" id="findings"></div>
   </section>
 
   <!-- ② Timeline overview: OEM Top-Activity-style stacked minimap + zoom control -->
@@ -296,6 +463,8 @@
           <option value="3" selected>Depth 3</option>
           <option value="5">Depth 5</option>
         </select>
+        <label class="hl-toggle" title="Highlight (on): fade sessions not involved at the selected sample, dim everything off the hovered or pinned path, other chains while one is isolated, and non-matches while Find is active. Off: every session at full strength; the selected-sample band, the pinned and Find rings and the edge states stay.">
+          <input type="checkbox" id="graphHighlight" checked> Highlight</label>
         <select id="treeOrient" class="classic-only" title="Tree direction">
           <option value="right" selected>Left &rarr; right</option>
           <option value="down">Top &rarr; down</option>
@@ -329,6 +498,30 @@
     <div id="selCards" aria-live="polite"></div>
     <div id="sampleTableWrap"><div class="empty">Click a cell in the timeline above, or a tree node, to populate this.</div></div>
   </section>
+
+  <section id="sqlSection">
+    <h2>SQL involved in blocking</h2>
+    <div class="sq-ctl">
+      <label>Find <input id="sqlFind" type="search" placeholder="SQL id or statement text…" autocomplete="off"></label>
+      <label>Sort by <select id="sqlSort">
+        <option value="wait" selected>blocked time as a waiter</option>
+        <option value="hold">samples running in a holder</option>
+        <option value="ash">ASH samples, all sessions</option>
+        <option value="ela">AWR elapsed time</option>
+      </select></label>
+      <label><input type="checkbox" id="sqlAtSample"> only SQL at the selected sample</label>
+      <span id="sqlNote" class="st-muted"></span>
+    </div>
+    <div id="sqlList"></div>
+    <div class="footnote">Statements that blocked sessions were running (their SQL id and top-level call) and that each holder was running in the same sample.
+      <b>Waiting</b> and <b>in a holder</b> come from the sampled ASH rows in the current scope; full text, AWR statistics and execution plans come from
+      DBA_HIST_SQLTEXT, DBA_HIST_SQLSTAT (summed over the AWR snapshots that overlap the report window, so usually a wider interval) and DBA_HIST_SQL_PLAN.
+      AWR keeps only top SQL, so statistics or plans can be missing. A holder's current SQL is not necessarily the statement that took the lock.</div>
+  </section>
+  <footer class="site-foot">
+    Generated by <a href="https://github.com/davidbudac/ash_blocking_sessions" target="_blank" rel="noopener noreferrer">ash_blocking_sessions</a> — source code, documentation and
+    <a href="https://github.com/davidbudac/ash_blocking_sessions/issues" target="_blank" rel="noopener noreferrer">issues</a> on GitHub. The report is self-contained and makes no network requests; these links only open when clicked.
+  </footer>
   <script>
     window.ASH_META =
 __META_JSON__
@@ -672,26 +865,60 @@ SELECT a.*
     const VIEWS = {};      // test/debug hooks of the linked views (filled when they are created)
     window.ASH_LINKED = Object.freeze({ model: linkedModel, selection: SEL, thresholds: LINK_TH, views: VIEWS });
 
+    // Dark mode toggle (header): light / dark, remembered per browser; until chosen, the OS setting.
+    const themeBtn = document.getElementById('themeToggle'), rootEl = document.documentElement || null;
+    const themeListeners = [];
+    function effectiveTheme() {
+      const t = rootEl && rootEl.getAttribute ? rootEl.getAttribute('data-theme') : null;
+      if (t === 'dark' || t === 'light') return t;
+      try { return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch (e) { return 'light'; }
+    }
+    function syncThemeButton() {
+      if (!themeBtn) return;
+      const dark = effectiveTheme() === 'dark';
+      themeBtn.textContent = dark ? 'Light mode' : 'Dark mode';
+      themeBtn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    }
+    if (themeBtn) {
+      syncThemeButton();
+      themeBtn.addEventListener('click', () => {
+        const next = effectiveTheme() === 'dark' ? 'light' : 'dark';
+        if (rootEl && rootEl.setAttribute) rootEl.setAttribute('data-theme', next);
+        try { localStorage.setItem('ash-report-theme', next); } catch (e) {}
+        syncThemeButton();
+        themeListeners.forEach(fn => fn(next));
+      });
+      try {
+        const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+        if (mq && mq.addEventListener) mq.addEventListener('change', () => {
+          if (rootEl && rootEl.getAttribute && rootEl.getAttribute('data-theme')) return;   // an explicit choice wins
+          syncThemeButton(); themeListeners.forEach(fn => fn(effectiveTheme()));
+        });
+      } catch (e) {}
+    }
+    window.ASH_THEME = { effective: effectiveTheme };
+
     document.getElementById('meta').textContent =
       `DB: ${meta.dbName||'?'} (dbid ${meta.dbId||'?'})  ·  Range: ${meta.beginTime||'?'} → ${meta.endTime||'?'}` +
       `  ·  Blocking samples: ${data.length}  ·  Generated: ${meta.generatedAt||'?'}`;
-    document.getElementById('counter').textContent = `${data.length} samples`;
 
     if (data.length === 0) {
       for (const id of ['lanes-view','graph-view','chart-tree','chart-overview']) {
         const el = document.getElementById(id); if (el) el.innerHTML = '<div class="empty">No blocking samples found in this window.</div>';
       }
-      const f = document.getElementById('findings');
-      if (f) f.innerHTML = '<div class="lead">No blocking samples were captured in this window. Short waits may fall between samples.</div>';
-      document.getElementById('scopeCount').textContent = '0 matching waiter rows / 0 total';
+      document.getElementById('scopeCount').textContent = 'No blocking samples were captured in this window. Short waits may fall between samples.';
       document.getElementById('episodeNote').textContent = 'No observed contention episodes to investigate or export.';
       ['filterContainer', 'filterService', 'filterModule', 'filterObject', 'filterSql', 'scopeReset',
-       'episodeSelect', 'episodeClear', 'briefDownload', 'briefRedact'].forEach(id => { document.getElementById(id).disabled = true; });
+       'episodeSelect', 'episodeClear', 'briefDownload', 'briefRedact', 'sessSearch'].forEach(id => { document.getElementById(id).disabled = true; });
       return;
     }
 
     // ----- Controls -----
     const colorBySel = document.getElementById('colorBy');
+    // Theme-aware colours for the ECharts canvases (CSS variables do not reach a canvas).
+    function cssVar(name, fallback) {
+      try { const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); return v || fallback; } catch (e) { return fallback; }
+    }
     const topNInput = document.getElementById('topN');
     const laneStackSel = document.getElementById('laneStack');
 
@@ -928,6 +1155,8 @@ SELECT a.*
         bump(wk, 'svc',    d.svc);
         bump(wk, 'client', d.client);
         bump(wk, 'sessType', d.sessType);
+        bump(wk, 'sqlId',  d.sqlId);
+        bump(wk, 'plsql',  d.plsql);
         const bk = blockerKey(d);
         bump(bk, 'user',   d.bUser);
         bump(bk, 'prog',   d.bProg);
@@ -937,6 +1166,8 @@ SELECT a.*
         bump(bk, 'svc',    d.bSvc);
         bump(bk, 'client', d.bClient);
         bump(bk, 'sessType', d.bSessType);
+        bump(bk, 'sqlId',  d.bSqlId);
+        bump(bk, 'plsql',  d.bPlsql);
       }
       const result = new Map();
       for (const [sid, fields] of cache) {
@@ -954,16 +1185,29 @@ SELECT a.*
     }
     // Shared by the tree's waiter aggregates and the lanes' stacks: parent | module/action | event.
     function groupKey(parent, id, ev) { return `${parent}|${id.module || ''}/${id.action || ''}|${ev}`; }
-    function activeIdToggles() {
-      return [...document.querySelectorAll('#idToggles input[type=checkbox]')]
-        .filter(cb => cb.checked).map(cb => cb.dataset.id);
+    // Session labels (#labelPreset): a fixed list of presets, each an ordered list of fields
+    // ('id' = inst:sid,serial; the rest are identityFor() fields, i.e. each session's most
+    // frequent value over the window, so labels never change while stepping through samples).
+    const labelPresetSel = document.getElementById('labelPreset');
+    function labelFields() { return String((labelPresetSel && labelPresetSel.value) || 'id,user,module').split(',').filter(Boolean); }
+    function activeIdToggles() { return labelFields().filter(f => f !== 'id'); }
+    // "oracle@host (LGWR)" -> "LGWR", "sqlplus@host (TNS V1-V3)" -> "sqlplus"; others unchanged.
+    function shortProg(p) {
+      const m = /^([^@\s]+)@\S+(?: \((.+)\))?$/.exec(String(p || ''));
+      if (!m) return p || '';
+      return m[1].toLowerCase() === 'oracle' && m[2] ? m[2] : m[1];
     }
     function decorateSidLabel(sidKey) {
-      const sel = activeIdToggles();
-      if (sel.length === 0) return sidKey;
-      const id = identityFor(sidKey);
-      const parts = sel.map(k => id[k]).filter(Boolean);
-      return parts.length ? `${sidKey} · ${parts.join(' · ')}` : sidKey;
+      const fs = labelFields(), id = identityFor(sidKey), parts = [];
+      fs.forEach((f, i) => {
+        if (f === 'id') { parts.push(stableKey(sidKey)); return; }
+        const v = f === 'prog' ? shortProg(id.prog) : id[f];
+        if (!v) return;
+        // module then action reads as module/action
+        if (f === 'action' && fs[i - 1] === 'module' && id.module) { parts[parts.length - 1] += '/' + v; return; }
+        parts.push(v);
+      });
+      return parts.length ? parts.join(' · ') : sidKey;
     }
 
     function fmtTs(ms) {
@@ -1232,11 +1476,17 @@ SELECT a.*
           inv++; act[a.kind]++;
         }
         c.act = act; c.involved = inv;
-        c.idleSuspect = inv >= TH.IDLE_MIN && act.unseen / inv > TH.IDLE_SHARE;
+        // Idle-holder and COMMIT/ROLLBACK wording only fits lock holders (TX/TM row/table locks,
+        // UL user locks). A background holder (LGWR on a log switch, DBWn on free buffers, …)
+        // is often not sampled while it blocks, and is never "idle in a transaction".
+        c.txn = /^enq: (TX|TM)/.test(c.ev || ''); c.lock = c.txn || /^enq: UL/.test(c.ev || '');
+        c.idleWhat = c.txn ? 'idle-in-transaction' : 'idle lock holder';
+        c.relWhy = c.txn ? 'COMMIT / ROLLBACK / kill' : c.lock ? 'lock release (DBMS_LOCK.RELEASE / session end)' : 'the holder finishing that work';
+        c.idleSuspect = c.lock && inv >= TH.IDLE_MIN && act.unseen / inv > TH.IDLE_SHARE;
         if (c.handoff) c.label = `⇄ ${c.obj || shortEv(c.ev)} · ${c.holders.length} holders`;
         else {
           const id = idOf(c.holders[0]), ma = id.module ? id.module + (id.action ? '/' + id.action : '') : null;
-          c.label = c.holders[0] + ' · ' + (ma || `[${shortEv(c.ev)} · ${c.obj}]`);
+          c.label = c.holders[0] + ' · ' + (ma || `[${shortEv(c.ev)}${c.obj ? ' · ' + c.obj : ''}]`);
         }
       });
       const chainById = new Map(chains.map(c => [c.id, c]));
@@ -1480,6 +1730,10 @@ SELECT a.*
       const c = linkedModel().chainById.get(id);
       return c ? c.label : String(id);
     }
+    // Blocking graph "Highlight" switch (#graphHighlight, default on): fading / dimming in the
+    // stable graph and the classic tree. Off leaves every node at full strength.
+    const graphHlEl = document.getElementById('graphHighlight');
+    function highlightOn() { return !graphHlEl || graphHlEl.checked !== false; }
     const VIEW_CTX = {
       model: () => linkedModel(),
       sel: SEL,
@@ -1490,6 +1744,8 @@ SELECT a.*
       colorKey: d => colorKey(d),
       eventColor: ev => oemColorForKey(ev) || '#7a8694',
       label: k => decorateSidLabel(k),
+      labelSig: () => labelFields().join(','),
+      highlight: () => highlightOn(),
       identity: k => identityFor(k),
       chainLabel: id => chainLabel(id),
       fmtTs: fmtTs, fmtDur: fmtDur, escapeHtml: escapeHtml, sqlSnip: sqlSnip,
@@ -1826,8 +2082,7 @@ SELECT a.*
       const setSig = s => (s && s.size ? Array.from(s).sort().join('\u0001') : '');
       function forestSig(m) { return [m && m.times ? m.times.length : 0, ctx.grouping() ? 1 : 0, setSig(st.expanded), setSig(st.collapsed)].join('\u0002'); }
       function fullSig() {
-        const tg = ctx.el('idToggles');
-        const ids = tg && typeof tg.querySelectorAll === 'function' ? Array.from(tg.querySelectorAll('input')).map(i => (i.checked ? 1 : 0)).join('') : '';
+        const ids = ctx.labelSig ? ctx.labelSig() : '';
         return [Math.floor(host.clientWidth || 0), ctlVal('colorBy', ''), ids, opt.arrows, opt.order, rangeSig()].join('\u0002');
       }
 
@@ -1954,14 +2209,14 @@ SELECT a.*
           // holder evidence mini bar + idle-suspect badge + release counts, in the widest free slot
           const a = c.act, inv = c.involved || 0, MW = 42;
           const nExp = expandedOf(c).length;
-          const idleTip = `holder not seen in ASH in ${Math.round(100 * (a.unseen || 0) / (inv || 1))}% of ${inv} involved samples — <b>suspect</b> idle in transaction (not proof)`;
+          const idleTip = `holder not seen in ASH in ${Math.round(100 * (a.unseen || 0) / (inv || 1))}% of ${inv} involved samples — <b>suspect</b> ${c.idleWhat} (not proof)`;
           const mk = (t, cls, style, ptip, act) => ({ w: tw(t, 10, /\bb\b/.test(cls)), t: t, cls: cls, style: style, tip: ptip, act: act });
           const variants = [0, 1, 2].map(v => {
             const ps = [];
             if (inv) ps.push({ w: MW, mini: true });
             if (c.idleSuspect) ps.push(mk(v ? '⚠ idle?' : '⚠ idle suspect', 'sm b', `fill:${AMBER}`, idleTip));
-            if (nRel && v < 2) ps.push(mk(v ? `${nRel}× release` : `${nRel} mass release${nRel > 1 ? 's' : ''}`, 'sm', `fill:${AMBER}`, relTip(rel, 'release')));
-            if (nAb && v < 2) ps.push(mk(v ? `${nAb}× abandon` : `${nAb} abandon wave${nAb > 1 ? 's' : ''}`, 'sm', `fill:${AMBER}`, relTip(rel, 'abandon')));
+            if (nRel && v < 2) ps.push(mk(v ? `${nRel}× release` : `${nRel} mass release${nRel > 1 ? 's' : ''}`, 'sm', `fill:${AMBER}`, relTip(rel, 'release', c)));
+            if (nAb && v < 2) ps.push(mk(v ? `${nAb}× abandon` : `${nAb} abandon wave${nAb > 1 ? 's' : ''}`, 'sm', `fill:${AMBER}`, relTip(rel, 'abandon', c)));
             if (nExp && !r.collapsed) ps.push(mk(v ? '⊟' : '⊟ regroup', 'sm', 'fill:var(--accent)', `fold the ${nExp} expanded group(s) of this chain back into ×N lanes`, 'regroup'));
             return ps;
           });
@@ -1996,18 +2251,18 @@ SELECT a.*
             `${c.handoff ? `hand-off chain: ${c.holders.length} holders took turns on ${esc(c.obj || shortEv(c.ev))}` : `root holder ${esc(c.holders[0])}`} · ${c.members.length} sessions<br>` +
             `${hms(T[c.f])}${c.f === 0 ? ' (already at window start)' : ''} → ${hms(T[c.l])}${c.l === N - 1 ? ' (still at last sample)' : ''}<br>` +
             `holder: ${KINDS.filter(k => a[k]).map(k => `${ACT_TXT[k].replace(/ \(.*/, '')} ${Math.round(100 * a[k] / inv)}%`).join(' · ') || 'no evidence'}` +
-            (c.idleSuspect ? `<br><b style="color:${AMBER}">⚠ holder not seen active — idle-in-transaction suspect (not proof)</b>` : '') +
+            (c.idleSuspect ? `<br><b style="color:${AMBER}">⚠ holder not seen active — ${c.idleWhat} suspect (not proof)</b>` : '') +
             (rel.length ? `<br>${rel.filter(o => o.kind === 'release').length} mass release(s), ${rel.filter(o => o.kind === 'abandon').length} abandon wave(s)` : '') +
             `<br><i>click to isolate · ▾ collapses</i>`;
         }
         function endTip(c) {
           if (c.l === N - 1) return 'waiters still observed at the last sample of the window';
           const n = c.per[c.l];
-          return n >= TH.RELEASE_MIN ? `${n} waiters at ${hms(T[c.l])}, none at the next sample — consistent with COMMIT / ROLLBACK / kill (observed, not proven)` : 'last sample with a waiter in this chain';
+          return n >= TH.RELEASE_MIN ? `${n} waiters at ${hms(T[c.l])}, none at the next sample — consistent with ${c.relWhy} (observed, not proven)` : 'last sample with a waiter in this chain';
         }
-        function relTip(rel, kind) {
+        function relTip(rel, kind, c) {
           const xs = rel.filter(o => o.kind === kind);
-          return (kind === 'release' ? `≥ ${TH.RELEASE_MIN} waiters of one holder gone by the next sample (holder ended its transaction? observed, not proven):<br>`
+          return (kind === 'release' ? `≥ ${TH.RELEASE_MIN} waiters of one holder gone by the next sample (${c.relWhy}? observed, not proven):<br>`
             : `≥ ${TH.ABANDON_MIN} waiters left while the holder still blocked others (timeout / cancel?):<br>`) +
             xs.slice(0, 6).map(o => `${hms(o.t)}: ${o.sessions.length} of ${esc(o.holder)}`).join('<br>') + (xs.length > 6 ? '<br>…' : '');
         }
@@ -2257,13 +2512,13 @@ SELECT a.*
         const topRel = new Set(relMarks.filter(q => q.o.kind === 'release').sort((a, b) => b.o.sessions.length - a.o.sessions.length).slice(0, 3));
         relMarks.forEach(q => {
           const xr = n1(x.right(q.o.i - 1) + 4), y0 = n1(q.y0), y1 = n1(q.y1), rel = q.o.kind === 'release';
-          const t = rel ? `${q.o.sessions.length} waiters of ${esc(q.o.holder)} not seen at ${hms(q.o.t)} — gone by the next sample<br><i>consistent with COMMIT / ROLLBACK / kill — observed, not proven</i>`
+          const t = rel ? `${q.o.sessions.length} waiters of ${esc(q.o.holder)} not seen at ${hms(q.o.t)} — gone by the next sample<br><i>consistent with ${q.c.relWhy} — observed, not proven</i>`
             : `${q.o.sessions.length} waiters of ${esc(q.o.holder)} gone at ${hms(q.o.t)} while it still blocked others<br><i>timeout / cancel? observed, not proven</i>`;
           const d = y1 - y0 > 16 ? `M${xr},${y0}q5,0 5,7V${n1(y1 - 7)}q0,7 -5,7` : `M${xr},${y0}h4V${y1}h-4`;
           sb.push(`<g class="rx" data-h="${q.h}" data-tip="${tip(t)}"><path d="${d}" fill="none" stroke="${AMBER}" stroke-width="1.4"${rel ? '' : ' stroke-dasharray="3 2" opacity=".75"'}/>` +
             `<rect x="${xr - 2}" y="${y0}" width="10" height="${n1(Math.max(1, y1 - y0))}" fill="transparent"/>`);
           if (topRel.has(q)) {
-            const lines = q.bBot - q.bTop >= 40 ? [`${q.o.sessions.length} gone in one sample`, 'holder ended txn?'] : [`${q.o.sessions.length} gone in one sample?`];
+            const lines = q.bBot - q.bTop >= 40 ? [`${q.o.sessions.length} gone in one sample`, q.c.txn ? 'holder ended txn?' : 'holder released?'] : [`${q.o.sessions.length} gone in one sample?`];
             const wmax = Math.max.apply(null, lines.map(s2 => tw(s2, 10, true)));
             const right = xr + 10 + wmax <= R, tx = right ? xr + 10 : n1(x.left(q.o.i - 1) - 6);
             const ty = Math.min(Math.max((q.y0 + q.y1) / 2 - lines.length * 6 + 9, q.bTop + 10), q.bBot - lines.length * 12 + 8);
@@ -2857,7 +3112,7 @@ SELECT a.*
       if (depthSel && Number(depthSel.value) === 5) opt.depth = 5;
       let MD = null, V = null, mounted = false, wired = false, sig = null, dirty = true, lastModel = null, modelSeq = 0;
       let noteEl = null, legEl = null, headBox = null, box = null, tipEl = null, emptyShown = false;
-      let lastCompare = null, lastSec = [];
+      let lastCompare = null, lastSec = [], lastHL = true;
 
       // ---------- text measurement (canvas when available, else an estimate) ----------
       let mctx = null, FAM = 'sans-serif';
@@ -2896,13 +3151,10 @@ SELECT a.*
       const weight = d => { const x = Number(d.sampleWeightMs); return isFinite(x) && x > 0 ? x : ctx.sampleMs; };
       const maOf = k => { const id = ctx.identity(k) || {}; return id.module ? id.module + (id.action ? '/' + id.action : '') : ''; };
       const evColor = ev => ctx.eventColor(ev || '(no event)');
-      function sessName(k) {
-        const l = ctx.label(k); if (l !== k) return l;
-        const ma = maOf(k); return ma ? k + ' · ' + ma : k;
-      }
+      function sessName(k) { return ctx.label(k); }
       function rootName(c) {
         const k = c.holders[0], l = sessName(k);
-        return l !== k ? l : k + ' [' + shortEv(c.ev) + ' · ' + (c.obj || '?') + ']';
+        return l !== k ? l : k + ' [' + shortEv(c.ev) + (c.obj ? ' · ' + c.obj : '') + ']';
       }
       const holderAt = (c, i) => (i < 0 ? null : c.handoff ? c.u.holderAt[i] : c.u.roots[0]);
       function idxOf(m, ms) {
@@ -2925,12 +3177,7 @@ SELECT a.*
       function stx(e, v) { if (!e) return; if (e._t !== v) { e._t = v; e.textContent = v; } }
       function visible() { return !treeModeEl || treeModeEl.value !== 'classic'; }
       function hostWidth() { return Math.floor(host.clientWidth || (V ? V.hostW : 0) || 1000); }
-      function toggleSig() {
-        try {
-          if (typeof document === 'undefined' || !document.querySelectorAll) return '';
-          return Array.prototype.map.call(document.querySelectorAll('#idToggles input[type=checkbox]'), cb => (cb.checked ? 1 : 0)).join('');
-        } catch (e) { return ''; }
-      }
+      function toggleSig() { return ctx.labelSig ? ctx.labelSig() : ''; }
       const setSig = s => Array.from(s || []).sort().join('\u0001');
 
       // ---------- CSS (injected once; the template stays untouched) ----------
@@ -3502,14 +3749,18 @@ SELECT a.*
         const sec = mode === 'instant' ? secPairs(Ti) : [];
         sec.forEach(o => { let x = o.bn; while (x && !x.inv) { x.inv = true; x = x.parent; } });
         lastSec = sec;
-        // 3. emphasis: hover path > (focus relatives × search matches); chain isolation dims whole blocks
+        // 3. emphasis: hover path > (focus relatives × search matches); chain isolation dims whole blocks.
+        //    With Highlight off (ctx.highlight) nothing fades or dims; rings, edge states and the
+        //    sample band still show.
+        const HL = !ctx.highlight || ctx.highlight() !== false;
+        lastHL = HL;
         for (let j = 0; j < nodes.length; j++) {
           const vn = nodes[j];
           vn.lit = hov ? hov.has(vn) : foc ? foc.has(vn) : false;
-          vn.f = hov ? (hov.has(vn) ? 1 : 0.22) : (foc && !foc.has(vn) ? 0.3 : 1) * (mat && !mat.has(vn) ? 0.28 : 1);
+          vn.f = !HL ? 1 : hov ? (hov.has(vn) ? 1 : 0.22) : (foc && !foc.has(vn) ? 0.3 : 1) * (mat && !mat.has(vn) ? 0.28 : 1);
         }
         const chainVisible = st.chain != null && md.blocks.some(b => b.id === st.chain);
-        md.blocks.forEach(b => { b.dim = st.chain != null && !(b.id === st.chain || (!chainVisible && b.other)); ss(b.g, 'opacity', b.dim ? '0.22' : '1'); });
+        md.blocks.forEach(b => { b.dim = HL && st.chain != null && !(b.id === st.chain || (!chainVisible && b.other)); ss(b.g, 'opacity', b.dim ? '0.22' : '1'); });
         const focusNode = st.focus != null ? md.keyNode.get(m.stableKey(st.focus)) : null;
         // 4. apply
         const ghostOp = opt.ghost ? 0.42 : 0, idleOp = opt.ghost ? 0.42 : 0.16;
@@ -3520,14 +3771,15 @@ SELECT a.*
             const onPath = !!(hov && hov.has(vn) && hov.has(vn.parent));
             if (onPath && hi >= 0 && vn.live[hi] > 0) { on = true; color = evColor(vn.evAt[hi]); w = 2.6; op = 1; dash = null; }
             if (!on) { color = 'var(--muted)'; w = 1; op = ghostOp; dash = '2 3'; }
-            const ef = hov ? (onPath ? 1 : 0.12) : Math.min(vn.f, vn.parent.f);
+            const ef = !HL ? 1 : hov ? (onPath ? 1 : 0.12) : Math.min(vn.f, vn.parent.f);
             if (vn.eEdge) {
               ss(vn.eEdge, 'stroke', color); sa(vn.eEdge, 'stroke-width', w.toFixed(2)); sa(vn.eEdge, 'opacity', (op * ef).toFixed(3)); sa(vn.eEdge, 'stroke-dasharray', dash);
               const layer = on ? 1 : 0, b = vn.b;
               if (vn.eLayer !== layer && b.gLive && b.gGhost) { (layer ? b.gLive : b.gGhost).appendChild(vn.eEdge); vn.eLayer = layer; }
             }
           }
-          const nop = (vn.inv ? 1 : idleOp) * vn.f;
+          const nop = HL ? (vn.inv ? 1 : idleOp) * vn.f : 1;
+          vn.op = nop;
           sa(vn.eNode, 'opacity', nop.toFixed(3));
           if (vn.eLab) sa(vn.eLab, 'opacity', Math.max(nop, 0.5 * vn.f).toFixed(3));
           if (vn.eBar) sa(vn.eBar, 'opacity', Math.max(0.25, vn.f).toFixed(3));
@@ -3868,7 +4120,7 @@ SELECT a.*
             ' → ' + esc(hms(TS[c.l])) + (c.l === N - 1 ? ' (still observed at last sample)' : '');
           h += '<br>at ' + tt + ': ' + (Ti >= 0 && c.per[Ti] ? c.per[Ti] + ' waiting' + (hk ? ' · holder ' + esc(hk) + ' ' + esc(actText(a)) : '') : 'nothing waiting in this chain');
           if (mix) h += '<br>holder evidence over the chain: ' + esc(mix);
-          if (c.idleSuspect) h += '<br><span class="w">⚠ holder not seen active in most samples — idle-in-transaction suspect (not proof)</span>';
+          if (c.idleSuspect) h += '<br><span class="w">⚠ holder not seen active in most samples — ' + c.idleWhat + ' suspect (not proof)</span>';
           h += '<br><span class="h">' + (role === 'lab' ? 'click: isolate this chain (again: show all)' : vn.kind === 'root' ? 'click: pin this session · click the label: isolate the chain' : 'click: isolate this chain') +
             (vn.kind === 'chain' ? ' · ▸ expands it' : '') + '</span>';
           return h;
@@ -3945,8 +4197,9 @@ SELECT a.*
         toggleGroup: id => SEL.toggle('expanded', id, 'graph'),
         toggleChain: id => SEL.toggle('collapsed', id, 'graph'),
         state() {
-          const md = current(); if (!md) return { lit: [], dimChains: [], matched: [], focus: null };
-          return { lit: md.nodes.filter(vn => vn.lit).map(vn => vn.id), dimChains: md.blocks.filter(b => b.dim).map(b => b.id),
+          const md = current(); if (!md) return { lit: [], dimChains: [], matched: [], focus: null, highlight: lastHL, faded: [] };
+          return { highlight: lastHL, faded: md.nodes.filter(vn => vn.op != null && vn.op < 0.99).map(vn => vn.id),
+            lit: md.nodes.filter(vn => vn.lit).map(vn => vn.id), dimChains: md.blocks.filter(b => b.dim).map(b => b.id),
             matched: md.nodes.filter(vn => vn.ring2 === 'match').map(vn => vn.id), focus: md.nodes.filter(vn => vn.ring2 === 'focus').map(vn => vn.id),
             secondary: lastSec.map(o => ({ from: o.bn.id, to: o.vn.id, n: o.cnt })) };
         },
@@ -3995,6 +4248,37 @@ SELECT a.*
       });
     }
 
+    // Sample detail tree table: rows open their facts, ×N rows open their members, SQL ids open
+    // the SQL section, session links pin the session (timeline, graph and card follow).
+    {
+      const wrap = document.getElementById('sampleTableWrap');
+      const near = (e, sel) => (e.target && e.target.closest ? e.target.closest(sel) : null);
+      const all = sel => (typeof wrap.querySelectorAll === 'function' ? Array.prototype.slice.call(wrap.querySelectorAll(sel)) : []);
+      function setRow(tr, open) {
+        tr.setAttribute('aria-expanded', open ? 'true' : 'false');
+        const caret = tr.querySelector && tr.querySelector('.st-caret'); if (caret) caret.textContent = open ? '▾' : '▸';
+        const id = tr.dataset.st;
+        if (tr.dataset.stKind === 'group') {
+          all('[data-st-grp="' + id + '"]').forEach(m => { m.hidden = !open; if (!open && m.dataset.st) setRow(m, false); });
+        } else all('[data-st-for="' + id + '"]').forEach(d => { d.hidden = !open; });
+      }
+      wrap.addEventListener('click', e => {
+        const sq = near(e, '[data-sql]');
+        if (sq) { e.preventDefault(); openSql(sq.dataset.sql); return; }
+        const pin = near(e, '[data-st-pin]');
+        if (pin) { e.preventDefault(); SEL.set({ focus: pin.dataset.stPin }, 'detail'); return; }
+        const btn = near(e, '[data-st-all]');
+        if (btn) { const open = btn.dataset.stAll === '1'; all('tr.st-group').forEach(tr => setRow(tr, open)); all('tr.st-row').forEach(tr => setRow(tr, open)); return; }
+        if (near(e, '.st-detail')) return;
+        const tr = near(e, 'tr.st-row');
+        if (tr) setRow(tr, tr.getAttribute('aria-expanded') !== 'true');
+      });
+      wrap.addEventListener('keydown', e => {
+        const tr = e.target;
+        if ((e.key === 'Enter' || e.key === ' ') && tr && tr.classList && tr.classList.contains('st-row')) { e.preventDefault(); setRow(tr, tr.getAttribute('aria-expanded') !== 'true'); }
+      });
+    }
+
     // ----- Selection → tree + detail table -----
     // root = linked chain id (linkedModel().chainIdOf(sessionKey)) or null for all chains.
     function applySelection(t, root) {
@@ -4007,6 +4291,7 @@ SELECT a.*
       updateBanner();
       const rows = selectedSamples();
       showSamples(rows, `${root != null ? `Chain ${chainLabel(root)} — ` : ''}ASH sample @ ${fmtTs(t)}`);
+      refreshSqlMarks();
     }
 
     function updateBanner() {
@@ -4291,7 +4576,7 @@ SELECT a.*
         const hasKids = (childrenOf.get(n.id) || []).length > 0;
         // Aggregate: "×37 · MODULE/ACTION · event", a stacked-cards symbol (front card plus
         // two offset cards peeking out top-right) in the waiter colour, darker border.
-        const hit = searchSids !== null && isHit(n.id), fade = searchSids !== null && !hit;
+        const hit = searchSids !== null && isHit(n.id), fade = highlightOn() && searchSids !== null && !hit;
         const aggName = n.agg ? trunc(`×${n.members.length} · ${n.module || '(no module)'}${n.action ? '/' + n.action : ''} · ${n.ev || '(no event)'}`, 52) : null;
         return {
           id: n.id, name: n.agg ? aggName : decorateSidLabel(n.id),
@@ -4306,7 +4591,7 @@ SELECT a.*
                                   // A mid-chain node's left label would sit on its blocker's node.
                                   : { show: true, fontSize: 10, position: !hasKids ? 'right' : parentOf.has(n.id) ? 'top' : 'left' },
                                n.agg ? { formatter: aggLabel(aggName, n.members.length), rich: AGG_RICH } : {},
-                               fade ? { color: '#c5ccd3' } : {}),
+                               { color: fade ? cssVar('--faint', '#c5ccd3') : cssVar('--ink', '#2c3e50') }),
           ...(n.agg ? {} : { category }),
           _node: n, _impact: impact
         };
@@ -4321,10 +4606,10 @@ SELECT a.*
           source: e.source, target: e.target,
           value: e.samples.length,
           // Event labels only on hover — always-on labels collide badly at fan-in.
-          label: { show: false, fontSize: 9, color: '#555', formatter: shown },
+          label: { show: false, fontSize: 9, color: cssVar('--ink-2', '#4a5663'), formatter: shown },
           emphasis: { label: { show: true } },
           lineStyle: { color: cmap.get(e.ck) || '#666', width: 1.5 + Math.min(4, e.samples.length*0.2), curveness: 0.06,
-                       opacity: searchSids !== null && !isHit(e.source) && !isHit(e.target) ? 0.25 : 0.85 },
+                       opacity: highlightOn() && searchSids !== null && !isHit(e.source) && !isHit(e.target) ? 0.25 : 0.85 },
           symbol: ['none', 'arrow'], symbolSize: [6, 9],
           _edge: e
         };
@@ -4333,8 +4618,8 @@ SELECT a.*
       treeChart.setOption({
         tooltip: {
           renderMode: 'html', confine: true, enterable: true,
-          backgroundColor: '#fff', borderColor: '#d6dee6', borderWidth: 1, padding: 0,
-          textStyle: { fontSize: 14, color: '#2c3e50' },
+          backgroundColor: cssVar('--card', '#ffffff'), borderColor: cssVar('--line', '#d6dee6'), borderWidth: 1, padding: 0,
+          textStyle: { fontSize: 14, color: cssVar('--ink', '#2c3e50') },
           extraCssText: 'border-radius:10px;box-shadow:0 8px 28px rgba(24,39,56,0.16);white-space:normal;',
           formatter: p => {
             // Only helpers create markup; all report values are escaped at the boundary.
@@ -4398,7 +4683,7 @@ SELECT a.*
         },
         legend: { data: [{name:'waiter'},{name:'blocks & waits'},{name:'root blocker'}]
                           .concat(nodes.some(x => x._node && x._node.agg) ? [{ name: AGG_CAT, icon: AGG_SYMBOL }] : []),
-                  bottom: 0, textStyle: { fontSize: 10 } },
+                  bottom: 0, textStyle: { fontSize: 10, color: cssVar('--ink-2', '#4a5663') } },
         series: [{
           type: 'graph', layout: 'none',
           categories: [
@@ -4631,123 +4916,6 @@ SELECT a.*
         jumpToMatch();
       });
     }
-    // ----- Key findings: KPI tiles + plain-language summary -----
-    // Computes the "answer" once from the raw samples, independent of bucket size.
-    function renderSummary() {
-      if (!data.length) return;
-      const waiters = new Set(data.map(waiterKey));
-      const blockers = new Set(data.map(blockerKey));
-
-      // Dominant parent across the window → ultimate roots + chain depth.
-      const parentCounts = new Map();
-      for (const d of data) {
-        const wk = waiterKey(d), bk = blockerKey(d);
-        if (!parentCounts.has(wk)) parentCounts.set(wk, new Map());
-        const m = parentCounts.get(wk); m.set(bk, (m.get(bk) || 0) + 1);
-      }
-      const parentOf = new Map();
-      for (const [s, m] of parentCounts) parentOf.set(s, [...m.entries()].sort((a,b)=>b[1]-a[1])[0][0]);
-      function rd(sid) {
-        const seen = new Set([sid]); let cur = sid, depth = 0;
-        while (parentOf.has(cur)) { const p = parentOf.get(cur); if (seen.has(p)) break; seen.add(p); cur = p; depth++; }
-        return { root: cur, depth };
-      }
-      const roots = new Set(); let maxDepth = 0;
-      for (const s of new Set([...waiters, ...blockers])) { const { root, depth } = rd(s); roots.add(root); if (depth > maxDepth) maxDepth = depth; }
-
-      // Peak concurrency = most distinct waiters blocked at one sample_time.
-      const byTime = new Map();
-      for (const d of data) { if (!byTime.has(d.t)) byTime.set(d.t, new Set()); byTime.get(d.t).add(waiterKey(d)); }
-      let peak = 0, peakT = null;
-      for (const [t, set] of byTime) if (set.size > peak) { peak = set.size; peakT = t; }
-
-      // Roots ranked by downstream blocked samples (mirrors the Top-roots chart).
-      // Also track each root's active span and what it was doing while directly
-      // blocking: evidence from observed states, including unknown activity.
-      const byRoot = new Map();
-      for (const d of data) {
-        const r = rd(waiterKey(d)).root;
-        let e = byRoot.get(r);
-        if (!e) { e = { n: 0, ms: 0, w: new Set(), ev: new Map(), t0: Infinity, t1: -Infinity, bEv: new Map(), bSql: new Map() }; byRoot.set(r, e); }
-        e.n++; e.ms += sampleWeightMs(d); e.w.add(waiterKey(d)); if (d.ev) e.ev.set(d.ev, (e.ev.get(d.ev) || 0) + 1);
-        if (d._tms < e.t0) e.t0 = d._tms; if (d._tms > e.t1) e.t1 = d._tms;
-        if (blockerKey(d) === r) {
-          const activity = blockerActivity(d); e.bEv.set(activity, (e.bEv.get(activity) || 0) + 1);
-          if (d.bSqlId) e.bSql.set(d.bSqlId, (e.bSql.get(d.bSqlId) || 0) + 1);
-        }
-      }
-      const topOf = m => ([...m.entries()].sort((a,b)=>b[1]-a[1])[0] || [])[0] || '';
-      const topRoots = [...byRoot.entries()].map(([root, e]) => ({
-        root, n: e.n, ms: e.ms, w: e.w.size, ev: topOf(e.ev), t0: e.t0, t1: e.t1, bEv: topOf(e.bEv), bSql: topOf(e.bSql)
-      })).sort((a,b) => b.ms - a.ms);
-
-      const kpis = [
-        { num: data.length,   lbl: 'Blocked samples' },
-        { num: fmtDur(blockedMs(data) / 1000), lbl: '≈ Blocked session-time' },
-        { num: waiters.size,  lbl: 'Waiting sessions' },
-        { num: blockers.size, lbl: 'Blocking sessions' },
-        { num: roots.size,    lbl: 'Wait chains' },
-        { num: maxDepth + 1,  lbl: 'Deepest chain (levels)' },
-        { num: peak,          lbl: 'Peak blocked at once', alert: peak >= 3 }
-      ];
-      document.getElementById('kpis').innerHTML = kpis.map(k =>
-        `<div class="kpi${k.alert ? ' alert' : ''}"><div class="num">${k.num}</div><div class="lbl">${k.lbl}</div></div>`).join('');
-
-      const lines = [];
-      lines.push('<div>Session-time is a sample-weight estimate; older reports without weights assume 10 seconds per retained historical ASH row. Cells use bounded cadence, not gaps between blocking observations.</div>');
-      const top = topRoots[0];
-      if (top) {
-        const id = identityFor(top.root);
-        const who = ['user','module','prog'].map(k => id[k]).filter(Boolean).slice(0, 2).join(' / ');
-        lines.push(`<div class="lead">Biggest root cause: <b>${top.root}</b>${who ? ` (${escapeHtml(who)})` : ''} — ` +
-                   `≈<b>${fmtDur(top.ms / 1000)}</b> of blocked session time (${top.n} samples) ` +
-                   `across <b>${top.w}</b> waiter(s)${top.ev ? `, mostly <code>${escapeHtml(top.ev)}</code>` : ''}.</div>`);
-        const doing = top.bEv || 'not observed / unknown';
-        lines.push(`<div>Most frequent blocker activity evidence for <b>${top.root}</b>: <b>${escapeHtml(doing)}</b>. ` +
-                   `Blocking observed <b>${fmtTs(top.t0)}</b> → <b>${fmtTs(top.t1)}</b>; gaps do not establish continuous blocking or idleness.</div>`);
-        // Root-cause pointers for the top root: dominant enqueue resource/mode of its
-        // waiters, plus whatever the enrichment captured about the blocker itself.
-        const dom = (rows, f) => { const m = new Map(); for (const r of rows) { const v = f(r); if (v) m.set(v, (m.get(v) || 0) + 1); }
-                                   const t = [...m.entries()].sort((a, b) => b[1] - a[1])[0]; return t ? t[0] : undefined; };
-        const under = data.filter(d => blockerKey(d) === top.root);
-        const lockTxt = dom(under, d => { const e = enqInfo(d.ev, d.p1, d.p2, d.p3); return e ? `${e.type} enqueue${e.res ? ' on ' + e.res : ''}, mode ${e.modeTxt}` : ''; });
-        const objTxt = dom(under, d => d.obj);
-        const bits = [];
-        if (lockTxt) bits.push(`waiters requested <code>${escapeHtml(lockTxt)}</code>${objTxt ? ` on <b>${escapeHtml(objTxt)}</b>` : ''}`);
-        const bxid = dom(under, d => d.bXid), bpl = dom(under, d => d.bPlsql), bsvc = dom(under, d => d.bSvc),
-              bcl = dom(under, d => d.bClient), bst = dom(under, d => d.bSessType), bprog = id.prog, bmach = id.mach;
-        const facts = [bst && bst !== 'FOREGROUND' && `<b>${escapeHtml(bst)}</b> session`, bprog && `program <b>${escapeHtml(bprog)}</b>`,
-                       bmach && `on <b>${escapeHtml(bmach)}</b>`, bsvc && `service <b>${escapeHtml(bsvc)}</b>`,
-                       bcl && `client_id <b>${escapeHtml(bcl)}</b>`, bpl && `PL/SQL entry <b>${escapeHtml(bpl)}</b>`,
-                       bxid && `transaction XID <code>${escapeHtml(bxid)}</code>`].filter(Boolean);
-        if (facts.length) bits.push(`the blocker is ${facts.join(', ')}`);
-        const hintRow = under.find(d => rootCauseHint(d));
-        if (bits.length) lines.push(`<div>Root-cause pointers: ${bits.join('; ')}.</div>`);
-        if (hintRow) lines.push(`<div class="ct-hint">${escapeHtml(rootCauseHint(hintRow))}</div>`);
-      }
-      lines.push(`<div>Peak contention: <b>${peak}</b> session(s) blocked simultaneously` +
-                 `${peakT ? ` around <b>${fmtTs(new Date(peakT).getTime())}</b>` : ''}; ` +
-                 `deepest wait chain is <b>${maxDepth + 1}</b> level(s).</div>`);
-      if (topRoots.length > 1) {
-        const rest = topRoots.slice(1, 3).map(r => `<b>${r.root}</b> (≈${fmtDur(r.ms / 1000)})`).join(', ');
-        lines.push(`<div>Other notable roots: ${rest}.</div>`);
-      }
-      // Describe observation proximity, never infer resolution from missing rows.
-      const lastT = data[data.length - 1]._tms;
-      const endMs = meta.endTime ? new Date(meta.endTime).getTime() : NaN;
-      if (isFinite(endMs) && endMs - lastT <= 2 * SAMPLE_MS) {
-        lines.push(`<div style="color:var(--warn);"><b>Blocking observed near the window end</b> — ` +
-                   `activity after the last observation is unknown.</div>`);
-      } else {
-        lines.push(`<div>Last blocking sample at <b>${fmtTs(lastT)}</b> — no later blocking observations in this report; resolution is unknown.</div>`);
-      }
-      lines.push(`<details style="margin-top:8px;"><summary style="cursor:pointer;font-size:12px;color:#555;">SQL to pull the whole window yourself (SELECT * from DBA_HIST_ACTIVE_SESS_HISTORY)</summary>` +
-                 sqlBoxHtml('windowSql', sqlForWindow(), 'All blocked samples in the report window') + `</details>`);
-      const fEl = document.getElementById('findings');
-      fEl.innerHTML = lines.join('');
-      wireCopyButtons(fEl);
-    }
-
     // ----- Selection cards (linked step 6): pinned session, isolated chain -----
     // Shown above the sample detail. Wording follows the evidence rules: observed durations are
     // lower bounds, "not seen in ASH" is never "idle", "gone by next sample" is never "committed".
@@ -4764,6 +4932,20 @@ SELECT a.*
       const parts = ['cpu', 'io', 'wait', 'observed', 'unseen'].filter(k => act[k]).map(k =>
         `<span class="sc-sw" style="background:${ACT_COLOR[k]}"></span>${ACT_NAME[k]} ${Math.round(100 * act[k] / (n || 1))}%`);
       return parts.length ? parts.join(' · ') : 'no holder evidence';
+    }
+    // A wait's resource (linkedResourceKey() or the "event|object" fallback) in words; '' when
+    // it adds nothing beyond the event name.
+    function resText(res, ev) {
+      const p = String(res || '').split('|');
+      switch (p[0]) {
+        case 'TX': return `row ${p[1] && p[1] !== 'undefined' ? p[1] + ' ' : ''}file/block/row ${p[2]}`;
+        case 'ITL': return `ITL ${p[1] && p[1] !== 'undefined' ? p[1] + ' ' : ''}block ${p[2]}`;
+        case 'TM': return `table ${p[1]}`;
+        case 'UL': return `user lock ${p[1]}`;
+        case 'BB': return `block ${p[1] && p[1] !== 'undefined' ? p[1] + ' ' : ''}${p[2]}`;
+        case 'LC': return p[1] && p[1] !== 'undefined' ? `object ${p[1]}` : '';
+      }
+      return p.length === 2 && p[0] === (ev || '') ? p[1] : '';
     }
     function cardLink(kind, value, text) {
       return `<a href="#" data-sc-${kind}="${escapeHtml(value)}">${escapeHtml(text)}</a>`;
@@ -4795,10 +4977,10 @@ SELECT a.*
           const blockers = []; e.rows.forEach(r => { if (blockers.indexOf(r.sb) < 0) blockers.push(r.sb); });
           const age = m.ageAt(e, e.last);
           h += `<tr><td>${escapeHtml(fmtTs(e.first))}${e.startOpen ? '*' : ''} – ${escapeHtml(fmtTs(e.last).slice(11))}</td>` +
-            `<td>≥ ${fmtDur((age.lo + SAMPLE_MS) / 1000)}${e.tw ? ` (TIME_WAITED ${fmtDur(e.tw / 1e6)})` : ''}</td>` +
+            `<td>≥ ${fmtDur((age.lo + SAMPLE_MS) / 1000)}${e.tw ? ` (TIME_WAITED ${fmtMicros(e.tw)})` : ''}</td>` +
             `<td>${blockers.slice(0, 3).map(b => cardLink('focus', b, b)).join(', ')}${blockers.length > 3 ? ' +' + (blockers.length - 3) : ''}` +
             `${e.hops.length ? ` · ${e.hops.length} blocker change(s)` : ''}${e.execs > 1 ? ` · ${e.execs} executions (retry?)` : ''}</td>` +
-            `<td>${escapeHtml(e.ev || '?')} · ${escapeHtml(String(e.res).replace(/^\w+\|/, ''))}</td><td>${escapeHtml(END_TEXT[e.end] || e.end)}</td></tr>`;
+            `<td>${escapeHtml(e.ev || '?')}${resText(e.res, e.ev) ? ' · ' + escapeHtml(resText(e.res, e.ev)) : ''}</td><td>${escapeHtml(END_TEXT[e.end] || e.end)}</td></tr>`;
         });
         h += (eps.length > 8 ? `<tr><td colspan="5">… ${eps.length - 8} more</td></tr>` : '') + '</table></div>';
         h += '<div class="sc-muted">Observed durations are lower bounds from sampled ASH' +
@@ -4825,12 +5007,12 @@ SELECT a.*
         ` · last observed ${escapeHtml(fmtTs(m.times[c.l]))}${c.l === n - 1 ? ' (still observed at the window end)' : ''}` +
         ` · ≈ ${fmtDur(c.weightMs / 1000)} blocked session-time (sample estimate) · peak ${c.peak} waiting</div>`;
       h += `<div>holder evidence: ${actMixHtml(c.act, c.involved)}` +
-        (c.idleSuspect ? ' · <b class="sc-warn">⚠ holder not seen active for most of its blocking: idle-in-transaction suspect, not proof</b>' : '') + '</div>';
+        (c.idleSuspect ? ` · <b class="sc-warn">⚠ holder not seen active for most of its blocking: ${c.idleWhat} suspect, not proof</b>` : '') + '</div>';
       // mass releases first (largest first), then abandon waves as one summary line
       const releases = rel.filter(o => o.kind === 'release').sort((a, b) => b.sessions.length - a.sessions.length);
       const waves = rel.filter(o => o.kind === 'abandon');
       if (releases.length) h += '<div>' + releases.slice(0, 4).map(o => `${escapeHtml(fmtTs(o.t))}: ${o.sessions.length} waiter(s) of ${cardLink('focus', o.holder, o.holder)} ` +
-        'gone by this sample and the holder no longer blocking (COMMIT / ROLLBACK / kill?)').join('<br>') + (releases.length > 4 ? `<br>… ${releases.length - 4} more` : '') + '</div>';
+        `gone by this sample and the holder no longer blocking (${c.relWhy}?)`).join('<br>') + (releases.length > 4 ? `<br>… ${releases.length - 4} more` : '') + '</div>';
       if (waves.length) {
         const biggest = waves.slice().sort((a, b) => b.sessions.length - a.sessions.length)[0];
         h += `<div>${waves.length} abandon wave(s): ${waves.reduce((n, o) => n + o.sessions.length, 0)} waiter(s) gone while the holder still blocked others ` +
@@ -4849,7 +5031,10 @@ SELECT a.*
       el.innerHTML = parts.join('');
     }
 
-    // ----- Sample detail: blocker → waiter forest + flat table -----
+    // ----- Sample detail: blocker → waiter tree table + flat table -----
+    // One aligned row per session, indented under its blocker; 3+ similar leaf waiters (same
+    // module/action, event and SQL id) under one blocker fold into a ×N row. Clicking a row
+    // opens its full facts (session, SQL, wait / lock); SQL ids open the SQL section.
     function showSamples(samples, title) {
       const wrap = document.getElementById('sampleTableWrap');
       if (!samples || samples.length === 0) {
@@ -4859,7 +5044,7 @@ SELECT a.*
       samples = samples.slice().sort((a,b)=>a._tms - b._tms);
 
       // ---- Build the blocker -> waiter forest for these samples ----
-      const nodes = new Map();                  // "inst:sid" -> node
+      const nodes = new Map();                  // session key -> node
       function getNode(key, inst, sid, serial) {
         let n = nodes.get(key);
         if (!n) { n = { key, inst: inst||1, sid, serial, asWaiter: null, asBlocker: null,
@@ -4895,93 +5080,167 @@ SELECT a.*
       const roleOf = n => (n.parents.size && n.children.size) ? 'mid' : (n.children.size ? 'root' : 'leaf');
       const DOT = { root:'#c0392b', mid:'#e67e22', leaf:'#2980b9' };
       const ROLE_LABEL = { root:'root blocker', mid:'blocks & waits', leaf:'waiter' };
+      const lm = linkedModel();
+      const evSwatch = (ev, wc) => `<span class="st-sw" style="background:${OEM_WAIT_EVENT[ev] || OEM_WAIT_CLASS[wc] || OEM_WAIT_CLASS[eventToWc(ev || '')] || '#7a8694'}"></span>`;
+      const sqlLink = (id, cls) => `<a href="#" data-sql="${escapeHtml(id)}"${cls ? ` class="${cls}"` : ''} title="${escapeHtml(sqlSnip(id, 300))}"><code>${escapeHtml(id)}</code></a>`;
+      const sessLink = k => `<a href="#" data-st-pin="${escapeHtml(stableKey(k))}">${escapeHtml(decorateSidLabel(k))}</a>`;
 
-      // One line group per session: who (identity), what it waits on / does, session
-      // facts (type, service, client id, program, machine), SQL (id, op, exec start,
-      // plan hash, top-level call, PL/SQL entry), transaction/lock facts (XID, enqueue
-      // resource + mode, current file/block/row), and a root-cause hint.
-      function sqlLine(x) {
-        if (!x.sqlId && !x.topSql && !x.plsql) return '';
-        const bits = [];
-        if (x.sqlId) {
-          let t = `SQL <code>${escapeHtml(x.sqlId)}</code>`;
-          const extra = [x.sqlOp, x.phv && `plan ${x.phv}`, x.sqlExec && `started ${escapeHtml(x.sqlExec.replace('T', ' '))}`].filter(Boolean);
-          if (extra.length) t += ` (${extra.join(', ')})`;
-          if (sqlSnip(x.sqlId)) t += ` — <i>${escapeHtml(sqlSnip(x.sqlId, 110))}</i>`;
-          bits.push(t);
-        }
-        if (x.topSql) bits.push(`top-level <code>${escapeHtml(x.topSql)}</code>${sqlSnip(x.topSql) ? ' — <i>' + escapeHtml(sqlSnip(x.topSql, 70)) + '</i>' : ''}`);
-        if (x.plsql) bits.push(`PL/SQL entry <b>${escapeHtml(x.plsql)}</b>`);
-        else if (x.inPlsql) bits.push('in PL/SQL');
-        if (x.inParse) bits.push('parsing');
-        return bits.join(' · ');
+      // Observed lower bound of the current wait at this row's sample (sampled ASH).
+      function waitAge(n) {
+        const w = n.asWaiter; if (!w) return null;
+        const t = w._row._tms, e = lm.waitEpisodes(stableKey(n.key)).find(ep => ep.first <= t && t <= ep.last);
+        if (!e) return null;
+        return { ms: lm.ageAt(e, t).lo + SAMPLE_MS, open: !!e.startOpen };
       }
-      function sessLine(x, extra) {
-        return [x.sessType && x.sessType !== 'FOREGROUND' && `<b>${escapeHtml(x.sessType)}</b>`,
-                x.svc && `service <b>${escapeHtml(x.svc)}</b>`,
-                x.client && `client_id <b>${escapeHtml(x.client)}</b>`,
-                x.prog && escapeHtml(x.prog), x.mach && escapeHtml(x.mach),
-                x.conId != null && `CON ${x.conId}`].concat(extra || []).filter(Boolean).join(' · ');
-      }
-      function lockLine(x, ev) {
-        const e = enqInfo(ev, x.p1, x.p2, x.p3);
-        const bits = [];
-        if (x.xid) bits.push(`XID <code>${escapeHtml(x.xid)}</code>`);
-        if (e) bits.push(`${e.type} enqueue ${e.res ? `on ${escapeHtml(e.res)} ` : ''}mode <b>${escapeHtml(e.modeTxt)}</b>`);
-        else if (x.p1t && x.p1 != null) bits.push([`${escapeHtml(x.p1t)}=${x.p1}`, x.p2t && `${escapeHtml(x.p2t)}=${x.p2}`, x.p3t && `${escapeHtml(x.p3t)}=${x.p3}`].filter(Boolean).join(', '));
-        if (x.curBlock) bits.push(`file ${x.curFile} block ${x.curBlock}${x.curRow != null ? ' row ' + x.curRow : ''}`);
-        if (x.hang) bits.push(`hang info: ${escapeHtml(x.hang)}`);
-        return bits.join(' · ');
-      }
-
-      function nodeHtml(key, visited) {
-        const n = nodes.get(key); if (!n) return '';
-        const role = roleOf(n);
-        const sid = `${n.inst}:${n.sid}${(n.serial!=null&&n.serial!=='')?','+n.serial:''}`;
-        let ident, activity, lines = [], hint = '';
-        const kidsTxt = n.children.size ? ` · <span class="ct-meta">blocking ${n.children.size} session${n.children.size>1?'s':''}</span>` : '';
+      const ageTxt = a => a ? `≥ ${fmtDur(a.ms / 1000)}${a.open ? '*' : ''}` : '';
+      function doingHtml(n, noKids) {
+        const kids = !noKids && n.children.size ? ` <span class="st-muted">· blocks ${n.children.size}</span>` : '';
         if (n.asWaiter) {
           const w = n.asWaiter;
-          ident = [w.user, w.module ? w.module + (w.action ? '/'+w.action : '') : null].filter(Boolean).map(escapeHtml).join(' · ');
-          activity = `waiting on <b>${escapeHtml(w.ev||'?')}</b>` + (w.obj ? ` on <b>${escapeHtml(w.obj)}</b>` : '') + (w.wc ? ` <span class="ct-wc">${escapeHtml(w.wc)}</span>` : '')
-                   + (w.tw ? ` <span class="ct-meta">(${fmtMicros(w.tw)} in this wait)</span>` : '') + kidsTxt;
-          lines = [sessLine(w), sqlLine(w), lockLine(w, w.ev)];
-          hint = rootCauseHint(w._row);
-        } else if (n.asBlocker) {
+          return `${evSwatch(w.ev, w.wc)}${escapeHtml(w.ev || '?')}${w.wc ? ` <span class="st-muted">${escapeHtml(w.wc)}</span>` : ''}${kids}`;
+        }
+        if (n.asBlocker) {
           const b = n.asBlocker;
-          ident = [b.user, b.module ? b.module + (b.action ? '/'+b.action : '') : null].filter(Boolean).map(escapeHtml).join(' · ')
-                  || '<span class="ct-meta">identity not sampled</span>';
-          activity = `<b>${escapeHtml(blockerActivity({ bState:b.state, bEv:b.ev, bObserved:b.observed }))}</b>`;
-          activity += kidsTxt;
-          lines = [sessLine(b, [b.status && `status ${escapeHtml(b.status)}`]), sqlLine(b), lockLine(b, b.ev)];
-          if (!b.ev && b.state !== 'ON CPU' && b.state !== 'WAITING') hint = 'Blocker activity is unknown. Historical SQL may provide context; it does not prove which statement acquired the lock.';
-          else if (b.state !== 'ON CPU' && b.ev && /^enq: /.test(b.ev)) hint = 'The blocker is itself waiting on a lock — follow the chain upward.';
-        } else { ident = ''; activity = ''; }
-        if (n.waitCount > 1) lines.push(`${n.waitCount} samples`);
-        const linesHtml = lines.filter(Boolean).map(l => `<div class="ct-kv">${l}</div>`).join('');
+          return `<b>${escapeHtml(blockerActivity({ bState: b.state, bEv: b.ev, bObserved: b.observed }))}</b>${kids}`;
+        }
+        return kids;
+      }
+      function lockHtml(x, ev) {
+        const e = enqInfo(ev, x.p1, x.p2, x.p3), bits = [];
+        if (x.obj) bits.push(escapeHtml(x.obj));
+        if (e) bits.push(`<span class="st-muted">${escapeHtml(e.type)} mode ${escapeHtml(e.modeTxt)}</span>`);
+        return bits.join(' ');
+      }
+      const sqlCell = x => x.sqlId ? `${sqlLink(x.sqlId)}${x.sqlOp ? ` <span class="st-muted">${escapeHtml(x.sqlOp)}</span>` : ''}`
+        : (x.plsql ? `<span class="st-muted">${escapeHtml(x.plsql)}</span>` : '');
 
-        const node = `<div class="ct-node">
-            <span class="ct-dot" style="background:${DOT[role]}"></span>
-            <div class="ct-main">
-              <span class="ct-sid">${sid}</span> <span class="ct-role ${role}">${ROLE_LABEL[role]}</span>
-              ${ident ? ` <span class="ct-ident">${ident}</span>` : ''}
-              <div class="ct-act">${activity}</div>
-              ${linesHtml}
-              ${hint ? `<div class="ct-hint">${escapeHtml(hint)}</div>` : ''}
-            </div>
-          </div>`;
-        if (visited.has(key)) return `<li>${node}<ul><li><span class="ct-meta">↻ cycle — already shown above</span></li></ul></li>`;
-        const seen = new Set(visited); seen.add(key);
-        const kids = [...n.children].sort().map(c => nodeHtml(c, seen)).join('');
-        return `<li>${node}${kids ? `<ul>${kids}</ul>` : ''}</li>`;
+      // Full facts for one session, in three blocks: session, SQL, wait (or holder activity).
+      function detailHtml(n) {
+        const x = n.asWaiter || n.asBlocker || {}, id = identityFor(n.key);
+        const block = (head, pairs) => {
+          const p = pairs.filter(q => q[1] != null && q[1] !== '');
+          return p.length ? `<div><div class="st-sec">${head}</div><dl class="st-dl">${p.map(q => `<dt>${q[0]}</dt><dd>${q[1]}</dd>`).join('')}</dl></div>` : '';
+        };
+        const ma = [x.module || id.module, x.action || id.action].filter(Boolean).join(' / ');
+        const sess = block('Session', [
+          ['session', `<code>${escapeHtml(stableKey(n.key))}</code>${n.key.indexOf(',?') >= 0 ? ' <span class="st-muted">serial unknown (not resolved in ASH)</span>' : ''}`],
+          ['user', escapeHtml(x.user || id.user || '')],
+          ['program', escapeHtml(x.prog || id.prog || '')],
+          ['module / action', escapeHtml(ma)],
+          ['machine', escapeHtml(x.mach || id.mach || '')],
+          ['service', escapeHtml(x.svc || id.svc || '')],
+          ['client id', escapeHtml(x.client || id.client || '')],
+          ['session type', escapeHtml(x.sessType || id.sessType || '')],
+          ['container', x.conId != null ? 'CON ' + x.conId : '']
+        ]);
+        const sql = block('SQL', [
+          ['SQL id', x.sqlId ? `${sqlLink(x.sqlId)}${x.sqlOp ? ' · ' + escapeHtml(x.sqlOp) : ''} · <a href="#" data-sql="${escapeHtml(x.sqlId)}">full text, stats &amp; plan</a>` : ''],
+          ['text', x.sqlId && sqlSnip(x.sqlId) ? `<i>${escapeHtml(sqlSnip(x.sqlId, 260))}</i>` : ''],
+          ['plan hash', x.phv != null ? String(x.phv) : ''],
+          ['execution start', x.sqlExec ? escapeHtml(x.sqlExec.replace('T', ' ')) : ''],
+          ['top-level SQL', x.topSql ? `${sqlLink(x.topSql)}${sqlSnip(x.topSql) ? ' <i>' + escapeHtml(sqlSnip(x.topSql, 120)) + '</i>' : ''}` : ''],
+          ['PL/SQL entry', x.plsql ? escapeHtml(x.plsql) : (x.inPlsql ? 'in PL/SQL' : '')],
+          ['parsing', x.inParse ? 'yes' : '']
+        ]);
+        const params = q => [q.p1t && `${q.p1t}=${q.p1}`, q.p2t && `${q.p2t}=${q.p2 == null ? '' : q.p2}`, q.p3t && `${q.p3t}=${q.p3 == null ? '' : q.p3}`].filter(Boolean).join(', ');
+        let wait, hint = '';
+        if (n.asWaiter) {
+          const e = enqInfo(x.ev, x.p1, x.p2, x.p3), a = waitAge(n);
+          wait = block('Wait', [
+            ['event', `${evSwatch(x.ev, x.wc)}${escapeHtml(x.ev || '?')}${x.wc ? ' · ' + escapeHtml(x.wc) : ''}`],
+            ['blocked by', [...n.parents].map(sessLink).join(', ')],
+            ['waiting', a ? `${ageTxt(a)} observed so far${a.open ? ' (already waiting at the window start)' : ''}` : ''],
+            ['time waited', x.tw ? `${fmtMicros(x.tw)} (the wait ended in this sample)` : ''],
+            ['object', escapeHtml(x.obj || '')],
+            ['lock', e ? escapeHtml(`${e.type} enqueue${e.res ? ' on ' + e.res : ''}, mode ${e.modeTxt}`) : ''],
+            ['row', x.curBlock ? `file ${x.curFile} block ${x.curBlock}${x.curRow != null ? ' row ' + x.curRow : ''}` : ''],
+            ['parameters', !e && x.p1t ? escapeHtml(params(x)) : ''],
+            ['transaction', x.xid ? `XID <code>${escapeHtml(x.xid)}</code>` : ''],
+            ['hang info', x.hang && x.hang !== 'N' ? escapeHtml(x.hang) : ''],
+            ['blocks', n.children.size ? [...n.children].slice(0, 8).map(sessLink).join(', ') + (n.children.size > 8 ? ` +${n.children.size - 8} more` : '') : '']
+          ]);
+          hint = rootCauseHint(x._row);
+        } else {
+          const b = x;
+          wait = block('Holder', [
+            ['activity', escapeHtml(blockerActivity({ bState: b.state, bEv: b.ev, bObserved: b.observed }))],
+            ['event', b.ev ? escapeHtml(b.ev + (b.wc ? ' · ' + b.wc : '')) : ''],
+            ['object', escapeHtml(b.obj || '')],
+            ['parameters', b.p1t ? escapeHtml(params(b)) : ''],
+            ['transaction', b.xid ? `XID <code>${escapeHtml(b.xid)}</code>` : ''],
+            ['blocking status', escapeHtml(b.status || '')],
+            ['blocks', [...n.children].slice(0, 8).map(sessLink).join(', ') + (n.children.size > 8 ? ` +${n.children.size - 8} more` : '')]
+          ]);
+          const lockKids = [...n.children].some(k => { const c = nodes.get(k); return c && c.asWaiter && /^enq: (TX|TM|UL)/.test(c.asWaiter.ev || ''); });
+          if (lockKids && !b.ev && b.state !== 'ON CPU' && b.state !== 'WAITING') hint = 'Blocker activity is unknown. Historical SQL may provide context; it does not prove which statement acquired the lock.';
+          else if (b.state !== 'ON CPU' && b.ev && /^enq: /.test(b.ev)) hint = 'The blocker is itself waiting on a lock — follow the chain upward.';
+        }
+        if (n.waitCount > 1) hint = (hint ? hint + ' ' : '') + `${n.waitCount} sample rows for this session in the selection; the first is shown.`;
+        const actions = `<div class="st-actions"><a href="#" data-st-pin="${escapeHtml(stableKey(n.key))}">Pin this session (timeline, graph, card)</a>` +
+          (x.sqlId ? `<a href="#" data-sql="${escapeHtml(x.sqlId)}">SQL details for ${escapeHtml(x.sqlId)}</a>` : '') + '</div>';
+        return `<div class="st-grid">${sess}${sql}${wait}</div>${hint ? `<div class="ct-hint">${escapeHtml(hint)}</div>` : ''}${actions}`;
       }
 
+      // ---- rows, depth-first from the roots ----
+      const rowsHtml = [];
+      let seq = 0;
+      const indent = depth => depth ? `<span class="st-glyph" style="padding-inline-start:${(depth - 1) * 16}px">└</span>` : '';
+      const labelOf = n => decorateSidLabel(n.key);
+      const byLabel = (a, b) => { const la = labelOf(a), lb = labelOf(b); return la < lb ? -1 : la > lb ? 1 : (a.key < b.key ? -1 : 1); };
+      const subtreeSize = (n, seen) => { if (seen.has(n.key)) return 0; seen.add(n.key); let c = 0; n.children.forEach(k => { const x = nodes.get(k); if (x) c += 1 + subtreeSize(x, seen); }); return c; };
+      function sessRow(n, depth, grp, visited) {
+        const id = ++seq, role = roleOf(n), x = n.asWaiter || n.asBlocker || {};
+        const lab = labelOf(n), ident = identityFor(n.key);
+        const tip = [stableKey(n.key), ident.user, ident.prog, ident.module && ident.module + (ident.action ? '/' + ident.action : ''), ident.mach].filter(Boolean).join(' · ');
+        rowsHtml.push(`<tr class="st-row" data-st="${id}"${grp ? ` data-st-grp="${grp}" hidden` : ''} aria-expanded="false" tabindex="0">` +
+          `<td class="st-sess">${indent(depth)}<span class="st-caret">▸</span><span class="ct-dot" style="background:${DOT[role]}"></span>` +
+          `<span class="st-lab" title="${escapeHtml(tip)}">${escapeHtml(lab)}</span></td>` +
+          `<td><span class="ct-role ${role}">${ROLE_LABEL[role]}</span></td><td>${doingHtml(n)}</td><td>${lockHtml(x, x.ev)}</td>` +
+          `<td>${sqlCell(x)}</td><td class="st-tw">${ageTxt(waitAge(n))}</td></tr>`);
+        rowsHtml.push(`<tr class="st-detail" data-st-for="${id}" hidden><td colspan="6">${detailHtml(n)}</td></tr>`);
+        if (visited.has(n.key)) {
+          rowsHtml.push(`<tr class="st-cycle"${grp ? ` data-st-grp="${grp}" hidden` : ''}><td colspan="6">${indent(depth + 1)} <span class="st-muted">↻ cycle — ${escapeHtml(lab)} is already shown above</span></td></tr>`);
+          return;
+        }
+        const seen = new Set(visited); seen.add(n.key);
+        childRows(n, depth + 1, seen);
+      }
+      function groupRow(list, depth) {
+        const gid = ++seq, w = list[0].asWaiter || {};
+        const ma = w.module ? w.module + (w.action ? '/' + w.action : '') : '(no module)';
+        const oldest = list.map(waitAge).filter(Boolean).sort((a, b) => b.ms - a.ms)[0];
+        rowsHtml.push(`<tr class="st-row st-group" data-st="${gid}" data-st-kind="group" aria-expanded="false" tabindex="0">` +
+          `<td class="st-sess">${indent(depth)}<span class="st-caret">▸</span><span class="ct-dot" style="background:${DOT.leaf}"></span>` +
+          `<span class="st-lab">×${list.length} ${escapeHtml(ma)}</span></td>` +
+          `<td><span class="ct-role leaf">${list.length} waiters</span></td><td>${doingHtml(list[0], true)}</td><td>${lockHtml(w, w.ev)}</td>` +
+          `<td>${sqlCell(w)}</td><td class="st-tw" title="oldest wait in the group">${ageTxt(oldest)}</td></tr>`);
+        return gid;
+      }
+      function childRows(n, depth, seen) {
+        const kids = [...n.children].map(k => nodes.get(k)).filter(Boolean);
+        kids.filter(c => c.children.size).sort((a, b) => subtreeSize(b, new Set()) - subtreeSize(a, new Set()) || byLabel(a, b))
+          .forEach(c => sessRow(c, depth, null, seen));
+        const byG = new Map();
+        kids.filter(c => !c.children.size).forEach(c => {
+          const w = c.asWaiter || {}, g = `${w.module || ''}/${w.action || ''}|${w.ev || ''}|${w.sqlId || ''}`;
+          if (!byG.has(g)) byG.set(g, []); byG.get(g).push(c);
+        });
+        const singles = [];
+        [...byG.values()].sort((a, b) => b.length - a.length).forEach(list => {
+          if (list.length < LINK_TH.GROUP_MIN) { singles.push.apply(singles, list); return; }
+          const gid = groupRow(list, depth);
+          list.sort(byLabel).forEach(c => sessRow(c, depth + 1, gid, seen));
+        });
+        singles.sort(byLabel).forEach(c => sessRow(c, depth, null, seen));
+      }
       // Roots = block someone but aren't blocked within this set (cycle fallback: any blocker).
-      let roots = [...nodes.values()].filter(n => n.children.size && !n.parents.size).map(n => n.key);
-      if (!roots.length) roots = [...nodes.values()].filter(n => n.children.size).map(n => n.key);
-      roots.sort();
-      const treeHtml = roots.length
-        ? `<ul class="chain-tree">${roots.map(r => nodeHtml(r, new Set())).join('')}</ul>`
+      let roots = [...nodes.values()].filter(n => n.children.size && !n.parents.size);
+      if (!roots.length) roots = [...nodes.values()].filter(n => n.children.size);
+      roots.sort((a, b) => subtreeSize(b, new Set()) - subtreeSize(a, new Set()) || byLabel(a, b)).forEach(n => sessRow(n, 0, null, new Set()));
+      const treeHtml = rowsHtml.length
+        ? `<div class="st-scroll"><table class="st-table"><thead><tr><th>Session</th><th>Role</th><th>Doing</th><th>Object / lock</th><th>SQL</th>` +
+          `<th title="Observed lower bound of the current wait, from sampled ASH. * already waiting at the window start, so it may be older.">Waiting</th></tr></thead>` +
+          `<tbody>${rowsHtml.join('')}</tbody></table></div>`
         : '<div class="empty">No blocker → waiter relationships in this selection.</div>';
 
       // ---- Flat per-sample table (kept, collapsible) ----
@@ -5019,17 +5278,20 @@ SELECT a.*
 
       const waiterCount = [...nodes.values()].filter(n => n.asWaiter).length;
       const blockerCount = [...nodes.values()].filter(n => n.children.size).length;
+      const nTimes = new Set(samples.map(x => x._tms)).size;
       wrap.innerHTML = `
-        <div style="font-size:12px;color:#555;margin-bottom:8px;"><b>${escapeHtml(title)}</b> — ${samples.length} samples · ${blockerCount} blocking / ${waiterCount} waiting session(s)</div>
-        <div style="max-height:420px;overflow:auto;">${treeHtml}</div>
+        <div class="st-head"><b>${escapeHtml(title)}</b>
+          <span>${nTimes > 1 ? nTimes + ' samples · ' : ''}${samples.length} row(s) · ${blockerCount} blocking · ${waiterCount} waiting session(s) · click a row for details</span>
+          <span class="st-tools"><button type="button" data-st-all="1">Expand all</button><button type="button" data-st-all="0">Collapse all</button></span></div>
+        ${treeHtml}
         <details style="margin-top:10px;">
-          <summary style="cursor:pointer;font-size:12px;color:#555;">Flat per-sample table (${samples.length} rows)</summary>
+          <summary style="cursor:pointer;font-size:12px;color:var(--ink-2);">Flat per-sample table (${samples.length} rows)</summary>
           <div style="max-height:380px;overflow:auto;margin-top:6px;">
             <table class="samples">
               <thead><tr>
                 <th>Time</th><th>Waiter</th><th>Blocker</th><th>Wait event</th><th>Class</th>
                 <th>Object</th><th>SQL_ID</th><th>User</th><th>Program</th><th>Module</th><th>Action</th><th>Machine</th>
-                <th>Service</th><th>Client ID</th><th>PL/SQL entry</th><th>XID</th><th>Lock (type/resource/mode)</th><th>File/Block/Row</th><th>In wait</th>
+                <th>Service</th><th>Client ID</th><th>PL/SQL entry</th><th>XID</th><th>Lock (type/resource/mode)</th><th>File/Block/Row</th><th>Time waited</th>
                 <th>Blocker doing</th><th>Blocker SQL</th><th>Blocker user</th><th>Blocker module</th><th>Blocker program</th><th>Blocker PL/SQL</th><th>Blocker XID</th><th>CON</th>
               </tr></thead>
               <tbody>${trows}</tbody>
@@ -5038,7 +5300,7 @@ SELECT a.*
           ${truncNote}
         </details>
         <details style="margin-top:10px;" id="sampleSqlDetails">
-          <summary style="cursor:pointer;font-size:12px;color:#555;">SQL to look at this sample yourself (SELECT * from DBA_HIST_ACTIVE_SESS_HISTORY)</summary>
+          <summary style="cursor:pointer;font-size:12px;color:var(--ink-2);">SQL to look at this sample yourself (SELECT * from DBA_HIST_ACTIVE_SESS_HISTORY)</summary>
           ${sqlBoxHtml('sampleSql', sqlForSample(samples, samples[0]._tms), `Blocking tree, chain sessions, root-blocker history, transaction, SQL text — for the sample at ${fmtTs(samples[0]._tms)}`)}
         </details>`;
       wireCopyButtons(wrap);
@@ -5048,6 +5310,235 @@ SELECT a.*
       if (s == null) return '';
       return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
+
+    // ----- SQL involved in blocking -----
+    // ASH facts per statement come from the scoped rows: what blocked sessions ran (sqlId,
+    // topSql) and what each holder ran in the same sample (bSqlId, bTopSql). Full text, AWR
+    // statistics and plans come from meta.sqlInfo (emitted for those statements); older
+    // reports fall back to the 200-character meta.sqlText snippets.
+    const SQL_INFO = meta.sqlInfo || null, AWR_SNAPS = meta.awrSnaps || null;
+    const sqlFindEl = document.getElementById('sqlFind'), sqlSortEl = document.getElementById('sqlSort'),
+          sqlAtEl = document.getElementById('sqlAtSample'), sqlListEl = document.getElementById('sqlList');
+    let _sqlStats = null;
+    function sqlStats() {
+      if (_sqlStats) return _sqlStats;
+      const by = new Map(), seenHold = new Set();
+      const get = id => { let o = by.get(id); if (!o) by.set(id, o = { id: id, wait: 0, waitMs: 0, waitSess: new Set(), evs: new Map(), mods: new Map(), phvs: new Map(),
+        hold: 0, holders: new Set(), held: new Set(), top: 0, children: new Set(), f: Infinity, l: -Infinity, cons: new Set() }); return o; };
+      const bump = (m, k) => { if (k != null && k !== '') m.set(k, (m.get(k) || 0) + 1); };
+      const seen = (o, t, con) => { if (t < o.f) o.f = t; if (t > o.l) o.l = t; if (con != null) o.cons.add(con); };
+      data.forEach(d => {
+        const t = d._tms;
+        if (d.sqlId) {
+          const o = get(d.sqlId); o.wait++; o.waitMs += sampleWeightMs(d); o.waitSess.add(stableKey(waiterKey(d)));
+          bump(o.evs, d.ev); bump(o.mods, d.module ? d.module + (d.action ? '/' + d.action : '') : null); bump(o.phvs, d.phv); seen(o, t, d.conId);
+        }
+        if (d.topSql) { const o = get(d.topSql); o.top++; if (d.sqlId) o.children.add(d.sqlId); seen(o, t, d.conId); }
+        const bk = stableKey(blockerKey(d));
+        if (d.bSqlId) {
+          const o = get(d.bSqlId), hk = t + '|' + bk + '|' + d.bSqlId;
+          if (!seenHold.has(hk)) { seenHold.add(hk); o.hold++; bump(o.phvs, d.bPhv); }
+          o.holders.add(bk); o.held.add(stableKey(waiterKey(d))); seen(o, t, d.conId);
+        }
+        if (d.bTopSql) {
+          const o = get(d.bTopSql), hk = t + '|' + bk + '|top|' + d.bTopSql;
+          if (!seenHold.has(hk)) { seenHold.add(hk); o.top++; }
+          if (d.bSqlId) o.children.add(d.bSqlId);
+          o.holders.add(bk); seen(o, t, d.conId);
+        }
+      });
+      _sqlStats = by; return by;
+    }
+    const sqlInfoOf = id => (SQL_INFO && SQL_INFO[id]) || null;
+    const sqlTextOf = id => { const i = sqlInfoOf(id); return (i && i.text) || SQL_TEXT[id] || ''; };
+    const plansOf = id => { const i = sqlInfoOf(id); return (i && i.plans) || []; };
+    const ashTotal = id => plansOf(id).reduce((n, p) => n + (p.ash || 0), 0);
+    const elaTotal = id => plansOf(id).reduce((n, p) => n + ((p.stat && p.stat.elaUs) || 0), 0);
+    function fmtNum(v) {
+      if (v == null || !isFinite(v)) return '';
+      const a = Math.abs(v);
+      return a >= 1e9 ? (v / 1e9).toFixed(1) + 'G' : a >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : a >= 1e4 ? (v / 1e3).toFixed(1) + 'k' : String(Math.round(v * 10) / 10);
+    }
+    function sqlIdsAtSelection() {
+      const ids = new Set();
+      if (selectedT == null) return ids;
+      selectedSamples().forEach(d => { [d.sqlId, d.topSql, d.bSqlId, d.bTopSql].forEach(x => { if (x) ids.add(x); }); });
+      return ids;
+    }
+    function sqlItems() {
+      const by = sqlStats(), q = String((sqlFindEl && sqlFindEl.value) || '').trim().toLowerCase();
+      let list = [...by.values()];
+      if (q) list = list.filter(o => o.id.toLowerCase().indexOf(q) >= 0 || sqlTextOf(o.id).toLowerCase().indexOf(q) >= 0);
+      if (sqlAtEl && sqlAtEl.checked) { const at = sqlIdsAtSelection(); list = list.filter(o => at.has(o.id)); }
+      const key = (sqlSortEl && sqlSortEl.value) || 'wait';
+      const val = o => key === 'hold' ? o.hold : key === 'ash' ? ashTotal(o.id) : key === 'ela' ? elaTotal(o.id) : o.waitMs;
+      return list.sort((a, b) => val(b) - val(a) || b.waitMs - a.waitMs || b.hold - a.hold || b.top - a.top || (a.id < b.id ? -1 : 1));
+    }
+    function sqlItemHtml(o, at) {
+      const info = sqlInfoOf(o.id), plans = plansOf(o.id), chips = [];
+      if (o.wait) chips.push(`<span class="sq-chip w" title="sampled ASH rows of blocked sessions running it (sample-weight estimate)">waiting ≈ ${fmtDur(o.waitMs / 1000)} · ${o.wait} sample${o.wait > 1 ? 's' : ''} · ${o.waitSess.size} session${o.waitSess.size > 1 ? 's' : ''}</span>`);
+      if (o.hold) chips.push(`<span class="sq-chip h" title="samples where a session holding others was running it">in a holder · ${o.hold} sample${o.hold > 1 ? 's' : ''}</span>`);
+      if (o.top) chips.push(`<span class="sq-chip" title="top-level call (PL/SQL block or procedure) of other statements in this list">top-level call · ${o.top} sample${o.top > 1 ? 's' : ''}</span>`);
+      if (plans.length) {
+        const ex = plans.reduce((n, p) => n + ((p.stat && p.stat.execs) || 0), 0);
+        chips.push(`<span class="sq-chip">${plans.length} plan${plans.length > 1 ? 's' : ''}${plans.some(p => p.stat) ? ' · ' + fmtNum(ex) + ' exec' + (ex === 1 ? '' : 's') + ' in AWR' : ''}</span>`);
+      }
+      if (at) chips.push('<span class="sq-at" title="running at the selected sample">● at sample</span>');
+      const txt = sqlTextOf(o.id).replace(/\s+/g, ' ').trim();
+      return `<details class="sq-item${at ? ' at' : ''}" data-sql-id="${escapeHtml(o.id)}"><summary><code>${escapeHtml(o.id)}</code>` +
+        `${info && info.cmd ? `<span class="sq-cmd">${escapeHtml(info.cmd)}</span>` : ''}${chips.join('')}` +
+        `<span class="sq-snip" title="${escapeHtml(txt.slice(0, 400))}">${escapeHtml(txt.slice(0, 220)) || '<i>text not in AWR</i>'}</span></summary>` +
+        `<div class="sq-body"></div></details>`;
+    }
+    function sqlForStatement(id) {
+      const dbid = meta.dbId != null ? meta.dbId : '<dbid>', o = sqlStats().get(id), FMT = `'YYYY-MM-DD"T"HH24:MI:SS'`;
+      const con = o && o.cons.size === 1 ? [...o.cons][0] : null;
+      return `-- Execution plan(s) kept in AWR (every plan hash value of this statement)
+SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY_AWR(sql_id => ${sqlLit(id)}, db_id => ${dbid}${con != null ? `, con_id => ${con}` : ''}, format => 'TYPICAL'));
+
+-- AWR statistics per snapshot and plan
+SELECT sn.begin_interval_time, s.snap_id, s.plan_hash_value, s.executions_delta AS execs,
+       ROUND(s.elapsed_time_delta / 1e6, 2) AS ela_s, ROUND(s.cpu_time_delta / 1e6, 2) AS cpu_s,
+       ROUND(s.apwait_delta / 1e6, 2) AS app_wait_s, ROUND(s.ccwait_delta / 1e6, 2) AS conc_wait_s,
+       s.buffer_gets_delta AS gets, s.disk_reads_delta AS reads, s.rows_processed_delta AS rows_processed,
+       s.parsing_schema_name, s.module
+  FROM dba_hist_sqlstat s
+  JOIN dba_hist_snapshot sn ON sn.dbid = s.dbid AND sn.snap_id = s.snap_id AND sn.instance_number = s.instance_number
+ WHERE s.dbid = ${dbid} AND s.sql_id = ${sqlLit(id)}
+ ORDER BY s.snap_id, s.plan_hash_value;
+
+-- Full statement text
+SELECT sql_text FROM dba_hist_sqltext WHERE dbid = ${dbid} AND sql_id = ${sqlLit(id)};
+
+-- Every ASH sample of this statement in the report window (all sessions)
+SELECT a.sample_time, a.instance_number, a.session_id, a.session_serial#, a.event, a.sql_plan_hash_value,
+       a.blocking_inst_id, a.blocking_session, a.blocking_session_serial#
+  FROM dba_hist_active_sess_history a
+ WHERE a.dbid = ${dbid} AND a.sql_id = ${sqlLit(id)}
+   AND a.sample_time BETWEEN TO_TIMESTAMP(${sqlLit(meta.beginTime || '<begin>')}, ${FMT})
+                         AND TO_TIMESTAMP(${sqlLit(meta.endTime || '<end>')}, ${FMT})
+ ORDER BY a.sample_time, a.instance_number, a.session_id;`;
+    }
+    function planHtml(p) {
+      const st = p.stat, snaps = AWR_SNAPS ? `AWR snapshots ${AWR_SNAPS.from}–${AWR_SNAPS.to} (${String(AWR_SNAPS.begin).replace('T', ' ')} → ${String(AWR_SNAPS.end).replace('T', ' ')})` : 'AWR snapshots overlapping the window';
+      let h = `<div class="sq-plan-h"><b>Plan hash ${p.phv ? escapeHtml(String(p.phv)) : '0 (no plan, e.g. PL/SQL or DDL)'}</b> · ${p.ash || 0} ASH sample${p.ash === 1 ? '' : 's'} in the report window (all sessions)` +
+        (st ? '' : ' · <span class="st-muted">no AWR statistics for this plan in the window (AWR keeps top SQL only)</span>') + '</div>';
+      if (st) {
+        const ex = st.execs || 0, per = v => (v != null && ex > 0 ? v / ex : null);
+        const rows = [
+          ['Elapsed', st.elaUs, fmtMicros], ['CPU', st.cpuUs, fmtMicros], ['Application wait (locks)', st.apwUs, fmtMicros],
+          ['Concurrency wait', st.ccwUs, fmtMicros], ['Cluster wait', st.cluwUs, fmtMicros], ['User I/O wait', st.iowUs, fmtMicros],
+          ['Buffer gets', st.gets, fmtNum], ['Disk reads', st.reads, fmtNum], ['Rows processed', st.rows, fmtNum], ['Parse calls', st.parses, fmtNum]
+        ].filter(r => r[1] != null && (r[1] !== 0 || r[0] === 'Elapsed'));
+        h += `<div class="sq-scroll"><table class="sq-stats"><thead><tr><th class="l">${escapeHtml(snaps)}</th><th>total</th><th>per execution</th></tr></thead><tbody>` +
+          `<tr><td class="l">Executions</td><td>${fmtNum(ex)}</td><td></td></tr>` +
+          rows.map(r => `<tr><td class="l">${r[0]}</td><td>${r[2](r[1])}</td><td>${per(r[1]) == null ? '' : r[2](per(r[1]))}</td></tr>`).join('') + '</tbody></table></div>';
+        const facts = [st.schema && `parsing schema <b>${escapeHtml(st.schema)}</b>`, st.module && `module <b>${escapeHtml(st.module)}</b>`,
+          st.cost != null && `optimizer cost ${escapeHtml(String(st.cost))}`, st.snaps && `${st.snaps} snapshot${st.snaps > 1 ? 's' : ''} with this plan`].filter(Boolean);
+        if (facts.length) h += `<div class="st-muted">${facts.join(' · ')}</div>`;
+      }
+      const lines = p.lines || [];
+      if (lines.length) {
+        const part = lines.some(l => l.ps != null || l.pe != null);
+        h += `<div class="sq-scroll"><table class="sq-plan"><thead><tr><th>Id</th><th class="l">Operation</th><th class="l">Name</th><th>Rows</th><th>Bytes</th><th>Cost</th><th>Time</th>` +
+          (part ? '<th>Pstart</th><th>Pstop</th>' : '') + '</tr></thead><tbody>' +
+          lines.map(l => `<tr><td>${l.ap || l.fp ? '*' : ''}${l.id}</td><td class="op l"><span style="padding-inline-start:${(l.d || 0) * 12}px">${escapeHtml([l.op, l.opt].filter(Boolean).join(' '))}</span></td>` +
+            `<td class="l">${escapeHtml(l.obj && /^:/.test(l.obj) ? l.obj : [l.own, l.obj].filter(Boolean).join('.'))}</td><td>${fmtNum(l.card)}</td><td>${fmtNum(l.bytes)}</td><td>${fmtNum(l.cost)}</td>` +
+            `<td>${l.time != null ? fmtDur(l.time) : ''}</td>${part ? `<td>${escapeHtml(l.ps || '')}</td><td>${escapeHtml(l.pe || '')}</td>` : ''}</tr>`).join('') + '</tbody></table></div>';
+        if (p.linesTotal > lines.length) h += `<div class="st-muted">First ${lines.length} of ${p.linesTotal} plan lines.</div>`;
+        const preds = [];
+        lines.forEach(l => { if (l.ap) preds.push(`${String(l.id).padStart(3)} - access(${l.ap})`); if (l.fp) preds.push(`${String(l.id).padStart(3)} - filter(${l.fp})`); });
+        if (preds.length) h += `<div class="st-sec" style="margin-block-start:6px">Predicates (by operation id)</div><pre class="sq-preds">${escapeHtml(preds.join('\n'))}</pre>`;
+      } else if (p.phv) h += '<div class="st-muted">Plan lines not in AWR (DBA_HIST_SQL_PLAN).</div>';
+      return h;
+    }
+    function sqlBodyHtml(id) {
+      const o = sqlStats().get(id), info = sqlInfoOf(id), text = sqlTextOf(id), parts = [];
+      const top = (m, n) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(e => `${escapeHtml(String(e[0]))} (${e[1]})`).join(', ');
+      const sessLinks = (set, n) => [...set].slice(0, n).map(k => `<a href="#" data-st-pin="${escapeHtml(k)}">${escapeHtml(decorateSidLabel(k))}</a>`).join(', ') + (set.size > n ? ` +${set.size - n}` : '');
+      if (text) {
+        const full = !!(info && info.text), cut = full && info.textLen > text.length;
+        parts.push(sqlBoxHtml('sqltext-' + id, text, full ? (cut ? `Statement text — first ${text.length} of ${info.textLen} characters` : 'Full statement text')
+          : 'First 200 characters (full text, AWR statistics and plans need a report from the current version)'));
+      } else parts.push('<div class="st-muted">Statement text not in AWR (DBA_HIST_SQLTEXT).</div>');
+      const rows = [];
+      if (o) {
+        if (o.wait) rows.push(['blocked sessions ran it', `${o.wait} sample${o.wait > 1 ? 's' : ''} ≈ ${fmtDur(o.waitMs / 1000)} across ${o.waitSess.size} session${o.waitSess.size > 1 ? 's' : ''}: ${sessLinks(o.waitSess, 8)}`]);
+        if (o.evs.size) rows.push(['while waiting on', top(o.evs, 4)]);
+        if (o.mods.size) rows.push(['module/action', top(o.mods, 4)]);
+        if (o.hold) rows.push(['holders ran it', `${o.hold} sample${o.hold > 1 ? 's' : ''} in ${o.holders.size} holder session${o.holders.size > 1 ? 's' : ''} (${sessLinks(o.holders, 6)}), blocking ${o.held.size} session${o.held.size === 1 ? '' : 's'}`]);
+        if (o.top) rows.push(['top-level call of', [...o.children].slice(0, 8).map(c => `<a href="#" data-sql="${escapeHtml(c)}"><code>${escapeHtml(c)}</code></a>`).join(', ') || '—']);
+        if (o.phvs.size) rows.push(['plan hashes in these rows', top(o.phvs, 6)]);
+        if (isFinite(o.f)) rows.push(['observed', `${escapeHtml(fmtTs(o.f))} → ${escapeHtml(fmtTs(o.l))}`]);
+        if (info && info.cmd) rows.push(['command', escapeHtml(info.cmd)]);
+      }
+      if (rows.length) parts.push(`<div class="st-sec" style="margin-block-start:8px">In this report (sampled ASH, current scope)</div><dl class="st-dl">${rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl>`);
+      const plans = plansOf(id);
+      if (plans.length) parts.push(plans.map(planHtml).join(''));
+      else if (SQL_INFO) parts.push('<div class="st-muted" style="margin-block-start:8px">No AWR statistics or plans for this statement in the window (AWR keeps top SQL only).</div>');
+      parts.push(`<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;color:var(--ink-2)">Look at it yourself (DBMS_XPLAN.DISPLAY_AWR, DBA_HIST_SQLSTAT, ASH)</summary>${sqlBoxHtml('sqlx-' + id, sqlForStatement(id), 'Copy-paste SQL for ' + id)}</details>`);
+      return parts.join('');
+    }
+    function fillSqlBody(det) {
+      const body = det && det.querySelector ? det.querySelector('.sq-body') : null;
+      if (!body || body.dataset.done) return;
+      body.innerHTML = sqlBodyHtml(det.dataset.sqlId); body.dataset.done = '1';
+      wireCopyButtons(body);
+    }
+    function renderSqlSection() {
+      if (!sqlListEl) return;
+      _sqlStats = null;
+      const note = document.getElementById('sqlNote');
+      if (!data.length) { sqlListEl.innerHTML = ''; if (note) note.textContent = ''; return; }
+      const list = sqlItems(), total = sqlStats().size, at = sqlIdsAtSelection(), MAX = 200;
+      sqlListEl.innerHTML = list.length ? list.slice(0, MAX).map(o => sqlItemHtml(o, at.has(o.id))).join('') +
+        (list.length > MAX ? `<div class="st-muted">… ${list.length - MAX} more; use Find to narrow.</div>` : '')
+        : '<div class="empty">No SQL matches.</div>';
+      if (note) note.textContent = `${list.length} of ${total} statement${total === 1 ? '' : 's'}` +
+        (SQL_INFO ? '' : ' · full text, AWR statistics and plans need a report from the current version');
+    }
+    // Selection changes only re-mark the list (or re-filter it when "only at the selected sample" is on).
+    function refreshSqlMarks() {
+      if (!sqlListEl || !data.length) return;
+      if (sqlAtEl && sqlAtEl.checked) { renderSqlSection(); return; }
+      if (typeof sqlListEl.querySelectorAll !== 'function') return;
+      const at = sqlIdsAtSelection();
+      Array.prototype.forEach.call(sqlListEl.querySelectorAll('.sq-item'), d => {
+        const on = at.has(d.dataset.sqlId), sum = d.querySelector ? d.querySelector('summary') : null;
+        if (d.classList) d.classList.toggle('at', on);
+        const chip = sum && sum.querySelector ? sum.querySelector('.sq-at') : null;
+        if (on && !chip && sum) { const snip = sum.querySelector('.sq-snip'); if (snip) snip.insertAdjacentHTML('beforebegin', '<span class="sq-at" title="running at the selected sample">● at sample</span>'); }
+        if (!on && chip) chip.remove();
+      });
+    }
+    const sqlSel = id => '[data-sql-id="' + String(id).replace(/[^\w$#]/g, '') + '"]';
+    function openSql(id) {
+      if (!sqlListEl || typeof sqlListEl.querySelector !== 'function') return;
+      let d = sqlListEl.querySelector(sqlSel(id));
+      if (!d) { if (sqlFindEl) sqlFindEl.value = ''; if (sqlAtEl) sqlAtEl.checked = false; renderSqlSection(); d = sqlListEl.querySelector(sqlSel(id)); }
+      if (!d) return;
+      d.open = true; fillSqlBody(d);
+      if (typeof d.scrollIntoView === 'function') d.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+    if (sqlListEl) {
+      sqlListEl.addEventListener('toggle', e => { const d = e.target; if (d && d.open && d.dataset && d.dataset.sqlId) fillSqlBody(d); }, true);
+      sqlListEl.addEventListener('click', e => {
+        const a = e.target && e.target.closest ? e.target.closest('[data-sql],[data-st-pin]') : null;
+        if (!a) return;
+        e.preventDefault();
+        if (a.dataset.sql) openSql(a.dataset.sql); else SEL.set({ focus: a.dataset.stPin }, 'sql');
+      });
+      let timer = null;
+      if (sqlFindEl) sqlFindEl.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(renderSqlSection, 150); });
+      if (sqlSortEl) sqlSortEl.addEventListener('change', renderSqlSection);
+      if (sqlAtEl) sqlAtEl.addEventListener('change', renderSqlSection);
+    }
+    VIEWS.sql = {
+      items: () => sqlItems().map(o => ({ id: o.id, wait: o.wait, waitMs: o.waitMs, hold: o.hold, top: o.top, sessions: [...o.waitSess], holders: [...o.holders] })),
+      body: id => sqlBodyHtml(id),
+      sqlFor: id => sqlForStatement(id),
+      open: id => openSql(id)
+    };
 
     // ----- Timeline overview (OEM Top-Activity-style minimap + zoom controller) -----
     // A compact stacked-area strip over the FULL window: per ASH sample, the count of
@@ -5097,22 +5588,23 @@ SELECT a.*
       }));
 
       // Peak marker + last-observation marker on a dedicated transparent line series,
-      // so annotations never perturb the stacks. Ongoing check mirrors renderSummary().
+      // so annotations never perturb the stacks.
       const peakN = totalAt(peakT);
       const lastT = allTs[allTs.length - 1];
       const endMs = meta.endTime ? new Date(meta.endTime).getTime() : NaN;
       const ongoing = isFinite(endMs) && (endMs - lastT) <= 2 * SAMPLE_MS;
+      const INK = cssVar('--ink', '#2c3e50'), MUTED = cssVar('--muted', '#7a8694'), CARD = cssVar('--card', '#ffffff'), LINE = cssVar('--line', '#e1e4e8');
       const markData = [{
         xAxis: peakT,
-        label: { show: true, formatter: `peak ${peakN}`, position: 'insideEndTop', fontSize: 9, color: '#2c3e50' },
-        lineStyle: { color: '#2c3e50', width: 1, type: 'dashed' }
+        label: { show: true, formatter: `peak ${peakN}`, position: 'insideEndTop', fontSize: 9, color: INK },
+        lineStyle: { color: INK, width: 1, type: 'dashed' }
       }, ongoing ? {
         xAxis: lastT,
-        label: { show: true, formatter: 'observed near end', position: 'insideEndTop', fontSize: 9, color: '#c0392b' },
-        lineStyle: { color: '#c0392b', width: 1.5, type: 'solid' }
+        label: { show: true, formatter: 'observed near end', position: 'insideEndTop', fontSize: 9, color: cssVar('--warn', '#c0392b') },
+        lineStyle: { color: cssVar('--warn', '#c0392b'), width: 1.5, type: 'solid' }
       } : {
         xAxis: lastT,
-        label: { show: true, formatter: 'last observed', position: 'insideEndTop', fontSize: 9, color: '#196f3d' },
+        label: { show: true, formatter: 'last observed', position: 'insideEndTop', fontSize: 9, color: cssVar('--green-ink', '#196f3d') },
         lineStyle: { color: '#27ae60', width: 1, type: 'dotted' }
       }];
       series.push({
@@ -5129,8 +5621,9 @@ SELECT a.*
       });
 
       overviewChart.setOption({
+        backgroundColor: 'transparent',
         tooltip: {
-          trigger: 'axis',
+          trigger: 'axis', backgroundColor: CARD, borderColor: LINE, textStyle: { color: INK },
           formatter: params => {
             if (!params || !params.length) return '';
             const t = params[0].axisValue;
@@ -5146,21 +5639,23 @@ SELECT a.*
         },
         grid: { left: 150, right: 20, top: 12, bottom: 30, containLabel: true },
         xAxis: [
-          { type: 'time', min: winStart, max: winEnd, boundaryGap: false, axisLabel: { fontSize: 10, hideOverlap: true } },
+          { type: 'time', min: winStart, max: winEnd, boundaryGap: false, axisLabel: { fontSize: 10, hideOverlap: true, color: MUTED },
+            axisLine: { lineStyle: { color: LINE } }, axisTick: { lineStyle: { color: LINE } } },
           { type: 'time', min: winStart, max: winEnd, boundaryGap: false, show: false }
         ],
         yAxis: [
           { type: 'value', min: 0, splitLine: { show: false }, axisTick: { show: false },
-            axisLine: { show: false }, axisLabel: { fontSize: 9, color: '#8a97a5' } },
+            axisLine: { show: false }, axisLabel: { fontSize: 9, color: MUTED } },
           { type: 'value', min: 0, show: false }
         ],
         dataZoom: [
           { type: 'slider', xAxisIndex: 1, filterMode: 'none', realtime: true,
             bottom: 2, height: 16, start: 0, end: 100,
-            borderColor: 'transparent', fillerColor: 'rgba(41,128,185,0.18)',
+            borderColor: 'transparent', fillerColor: 'rgba(41,128,185,0.18)', textStyle: { color: MUTED },
             dataBackground: { lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 } },
             selectedDataBackground: { lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 } },
-            handleStyle: { color: '#2980b9' }, moveHandleSize: 5 }
+            handleStyle: { color: '#2980b9' }, moveHandleSize: 5, backgroundColor: 'transparent',
+            moveHandleStyle: { color: LINE, opacity: 1 }, emphasis: { moveHandleStyle: { color: MUTED } } }
         ],
         series
       }, true);
@@ -5253,6 +5748,14 @@ SELECT a.*
         ' recurrence(s) after observable gaps > ' + episodeGapMs / 1000 + 's (2× bounded cadence). ' +
         'These are sampled observations, not confirmed continuous duration or resolution. Parent changes compare the same waiter at consecutive observed samples within an episode.';
     }
+    // One status line next to the panel title: rows in scope, the episode restriction, how to recover.
+    function updateScopeStatus(rows) {
+      const filtered = filterFields.some(pair => document.getElementById('filter' + pair[0]).value);
+      document.getElementById('scopeCount').textContent = data.length + ' matching waiter rows of ' + sourceRows.length +
+        (episodeIndex == null ? '' : ' · episode ' + (episodeIndex + 1) + ' of ' + rows.length + ' rows') +
+        ' · ' + episodes.length + ' contention episode' + (episodes.length === 1 ? '' : 's') +
+        (data.length ? (filtered || episodeIndex != null ? ' · filtered' : '') : ' · nothing matches: Reset scope to recover all observations.');
+    }
     function rebuildScope() {
       treeStopPlay();
       const rows = filteredRows();
@@ -5266,17 +5769,13 @@ SELECT a.*
       lastJump = null; computeSearch(searchBox.value);
       matchEl.textContent = searchSids == null ? '' : searchSids.size + ' sessions match';
       selectedRoot = null; selectedT = null; treeZoom = 1; treeCenter = null;
-      document.getElementById('scopeCount').textContent = data.length + ' matching waiter rows / ' + sourceRows.length +
-        ' total · ' + rows.length + ' before episode restriction' + (episodeIndex == null ? '' : ' · episode ' + (episodeIndex + 1));
-      document.getElementById('counter').textContent = data.length + ' scoped samples';
+      updateScopeStatus(rows);
       if (!data.length) {
         [treeChart, overviewChart].forEach(chart => chart.setOption({ series: [] }, true));
         LANES.clear(); GRAPH.clear();
-        document.getElementById('kpis').innerHTML = '';
-        document.getElementById('findings').textContent = 'No matching waiter rows. Reset scope to recover all observations.';
-        showSamples([], 'No matching waiter rows'); renderTreePanel(); updateBanner(); return;
+        showSamples([], 'No matching waiter rows'); renderSqlSection(); renderTreePanel(); updateBanner(); return;
       }
-      peakT = findPeak(); resetCollapse(); renderSummary(); renderLanes(); renderOverview(); applySelection(peakT, null);
+      peakT = findPeak(); resetCollapse(); renderLanes(); renderOverview(); renderSqlSection(); applySelection(peakT, null);
     }
     function incidentBrief(redact) {
       const scopedEpisodes = makeEpisodes(data);
@@ -5300,9 +5799,9 @@ SELECT a.*
             'Chain first / last observed: ' + fmtTs(lm.times[lc.f]) + ' / ' + fmtTs(lm.times[lc.l]),
             'Chain sample-weight blocked session-time (seconds): ' + lc.weightMs / 1000 + '; peak waiting ' + lc.peak,
             'Holder evidence (involved samples): ' + ['cpu', 'io', 'wait', 'observed', 'unseen'].map(k => ACT_NAME[k] + ' ' + lc.act[k]).join(', ') +
-              (lc.idleSuspect ? '; holder not seen active for most of its blocking (idle-in-transaction suspect, not proof)' : ''));
+              (lc.idleSuspect ? `; holder not seen active for most of its blocking (${lc.idleWhat} suspect, not proof)` : ''));
           lm.releases(lc).forEach(o => lines.push('- ' + fmtTs(o.t) + ': ' + o.sessions.length + ' waiter(s) of ' + o.holder +
-            (o.kind === 'release' ? ' gone and the holder no longer blocking (observed, not proof of COMMIT / ROLLBACK)' : ' gone while it still blocked others')));
+            (o.kind === 'release' ? ` gone and the holder no longer blocking (observed, not proof of ${lc.relWhy})` : ' gone while it still blocked others')));
         }
       }
       if (SEL.state.focus) lines.push('Pinned session: ' + SEL.state.focus);
@@ -5331,22 +5830,29 @@ SELECT a.*
       } catch (e) { fallback.focus(); if (fallback.select) fallback.select(); }
     };
     updateEpisodes(data);
-    document.getElementById('scopeCount').textContent = data.length + ' matching waiter rows / ' + sourceRows.length + ' total';
+    updateScopeStatus(data);
+    {
+      const box = document.getElementById('windowSqlBox');
+      if (box) { box.innerHTML = sqlBoxHtml('windowSql', sqlForWindow(), 'All blocked samples in the report window (a broader starting point than the current scope)'); wireCopyButtons(box); }
+    }
 
     // ----- Wire up controls -----
     function renderAll() {
-      renderSummary();
       renderLanes();
       renderOverview();
       renderTreePanel();
       updateBanner();
+      renderSqlSection();
     }
     colorBySel.addEventListener('change', () => { _cellColors = null; renderAll(); });
+    // Theme change: the SVG views follow the CSS variables; the ECharts canvases re-render.
+    themeListeners.push(() => { treeSyncFromChart(); renderAll(); });
     // Lane budget and grouping change the shared forest: re-collapse, then both views re-lay out.
     const relayoutViews = () => { resetCollapse(); renderLanes(); renderTreePanel(); };
     topNInput.addEventListener('change', relayoutViews);
     laneStackSel.addEventListener('change', relayoutViews);
     treeModeSel.addEventListener('change', () => { treeStopPlay(); renderTreePanel(); });
+    if (graphHlEl) graphHlEl.addEventListener('change', () => { treeSyncFromChart(); renderTreePanel(); });
     // Esc: compare, then pinned session, then chain, then range (not while typing or in full screen).
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -5356,13 +5862,13 @@ SELECT a.*
       if (panel && panel.classList && panel.classList.contains('tree-fs')) return;
       SEL.clearOne('keys');
     });
-    document.querySelectorAll('#idToggles input[type=checkbox]')
-      .forEach(cb => cb.addEventListener('change', renderAll));
+    // Labels appear everywhere: re-render, then refresh the cards and the sample detail.
+    if (labelPresetSel) labelPresetSel.addEventListener('change', () => { renderAll(); renderSelectionCards(); if (selectedT != null) applySelection(selectedT, selectedRoot); });
 
     resetCollapse();
-    renderSummary();
     renderLanes();
     renderOverview();
+    renderSqlSection();
     applySelection(peakT, null);   // default focus: peak-contention sample, all chains
   })();
   </script>

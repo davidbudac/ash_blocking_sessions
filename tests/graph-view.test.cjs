@@ -269,3 +269,35 @@ test('stress window: 24 chains then "+more", a convoy hub, nothing hidden, stabl
   assert.ok(g.perf().render < 1000, 'layout ' + g.perf().render + ' ms');
   assert.ok(g.perf().restyleMax < 100, 'restyle ' + g.perf().restyleMax + ' ms');
 });
+
+test('Highlight switch (on by default): off leaves every node at full strength, rings and edge states stay', () => {
+  // two chains; at t=20 only chain 10 waits, so chain 70's rows are not involved there
+  const rows = [0, 10, 20].flatMap(t => [W(t, 21, 10), W(t, 22, 10), W(t, 23, 10)]).concat([0, 10].map(t => W(t, 80, 70, { module: 'OTHER' })));
+  const r = render(rows, { laneStack: 'never' });   // individual rows, so the pinned ring is on its own node
+  const g = G(r);
+  assert.equal(r.get('graphHighlight').checked !== false, true, 'on by default');
+  sel(r).set({ t: ms(20), chain: model(r).chainIdOf(key(21)), focus: key(21) }, 'test');
+  let s = g.state();
+  assert.equal(s.highlight, true);
+  assert.ok(s.faded.includes(key(80)), 'a session not involved at the sample fades');
+  assert.ok(s.dimChains.length, 'other chains dim while one is isolated');
+  const live = plain(g.edges().filter(e => e.state === 'live').map(e => e.id).sort());
+  r.get('graphHighlight').checked = false; r.get('graphHighlight').dispatch('change');
+  s = g.state();
+  assert.equal(s.highlight, false);
+  assert.deepEqual(plain(s.faded), [], 'nothing fades');
+  assert.deepEqual(plain(s.dimChains), [], 'no chain dims');
+  assert.deepEqual(plain(s.focus), [key(21)], 'the pinned ring stays');
+  assert.deepEqual(plain(g.edges().filter(e => e.state === 'live').map(e => e.id).sort()), live, 'edge states are unchanged');
+  r.get('graphHighlight').checked = true; r.get('graphHighlight').dispatch('change');
+  assert.ok(g.state().faded.includes(key(80)), 'back on');
+});
+
+test('Highlight switch also stops the classic tree fading non-matches while Find is active', () => {
+  const r = render(f.fanIn, { treeMode: 'classic' });
+  r.get('sessSearch').value = 'OTHER'; r.get('sessSearch').dispatch('input'); r.flushTimers();
+  const faded = () => r.graph().data.filter(n => n.itemStyle && n.itemStyle.opacity === 0.25).length;
+  assert.ok(faded() > 0);
+  r.get('graphHighlight').checked = false; r.get('graphHighlight').dispatch('change');
+  assert.equal(faded(), 0);
+});

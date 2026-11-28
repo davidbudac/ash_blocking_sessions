@@ -11,7 +11,7 @@ try {
  page.on('pageerror',e=>errors.push(e.message));
  page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url());});
  await page.goto('file://'+root+'/reports/ash_blocking_demo.html');
- await page.waitForFunction(()=>document.querySelector('#kpis').textContent.includes('Blocked samples'));
+ await page.waitForFunction(()=>/matching waiter rows/.test(document.querySelector('#scopeCount').textContent));
  assert.equal(await page.evaluate(()=>echarts.version),'5.5.0');
  assert.equal(await page.locator('#chart-overview canvas').count(),1);
  assert.ok(await page.locator('#lanes-view svg').count()>=1,'linked lanes render as SVG');
@@ -22,7 +22,7 @@ try {
  const count=await page.evaluate(r=>window.ASH_DATA.filter(x=>['conId','svc','module','obj','sqlId'].every(k=>x[k]===r[k])).length,row);
  assert.match(await page.locator('#scopeCount').innerText(),new RegExp('^'+count+' matching'));
  await page.selectOption('#episodeSelect','0');
- await page.locator('#investigation summary').click();
+ await page.locator('.inv-export details summary').first().click();
  let downloaded=page.waitForEvent('download'); await page.click('#briefDownload'); let download=await downloaded;
  const markdown=fs.readFileSync(await download.path(),'utf8'); assert.match(markdown,/Investigation SQL/);
  assert.equal(markdown,await page.locator('#briefText').inputValue());
@@ -36,6 +36,17 @@ try {
  await page.locator('#sessSearch').press('Enter');
  await page.locator('#treePanel').focus();await page.keyboard.press('ArrowRight');
  await page.fill('#sessSearch','');
+ // Dark mode: the header toggle sets html[data-theme], the page and the canvases follow, and it is remembered.
+ const bgOf=()=>page.evaluate(()=>getComputedStyle(document.body).backgroundColor);
+ const lightBg=await bgOf();
+ await page.click('#themeToggle');
+ assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');
+ assert.notEqual(await bgOf(),lightBg,'the page background changes');
+ assert.equal(await page.evaluate(()=>{try{return localStorage.getItem('ash-report-theme');}catch(e){return 'dark';}}),'dark');
+ assert.match(await page.locator('#themeToggle').innerText(),/Light mode/);
+ await page.screenshot({path:path.join(artifacts,'dark.png'),fullPage:true});
+ await page.click('#themeToggle');
+ assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'light');
  await page.setViewportSize({width:390,height:844});
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth);

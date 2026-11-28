@@ -34,9 +34,10 @@ callbacks once, deterministically, for debounced search. This API can support
 future filter, episode, and export assertions without exposing the report IIFE.
 
 The harness executes inline scripts intact in a fresh VM per render. It parses
-select/input defaults from HTML, models checked identity toggles, and merges
+select/input defaults and checkbox `checked` states from HTML (including the `#labelPreset`
+session label and `#graphHighlight`), and merges
 partial ECharts series updates by index while preserving callbacks. Fixtures
-use fixed times and serial numbers. Tests inspect rendered labels, KPI/detail
+use fixed times and serial numbers. Tests inspect rendered labels, scope status/detail
 HTML, graph nodes/edges, documented chart payloads, and actual event handlers.
 They do not reimplement identity, chain, cadence, search, or grouping algorithms.
 
@@ -58,6 +59,10 @@ selection bus (step 1 of `design/wait-chain-views/linked/HANDOFF.md`): convoy un
 hops, unknown-serial holders, ×N expansion and chain collapse, wait end reasons,
 release/abandon thresholds, cycles, RAC keys, holder activity, bus mirroring/reset, and the
 selection cards plus incident-brief evidence.
+`detail-sql.test.cjs` covers the `#labelPreset` session labels across views, the summary
+built from the linked chains, idle-holder / COMMIT wording limited to lock waits, the
+sample-detail tree table, and the SQL section through `views.sql`
+(`items/body/sqlFor/open`) with and without `meta.sqlInfo`, plus static emitter checks.
 It also runs investigation regressions: combined
 filters and reset, empty-scope recovery, scoped caches/search, episodes and
 parent changes, weighted exports, and aggregate-only redaction. Unknown serials

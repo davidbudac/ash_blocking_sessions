@@ -17,7 +17,7 @@ test('exact AND filters rebuild summaries, identities, details and recover from 
   assert.ok(r.graph().data.some(n => /ROOT/.test(n.name)), 'referenced blocker identity retained');
   r.change('filterModule', 'OTHER');
   assert.match(r.get('scopeCount').textContent, /^0 matching/);
-  assert.match(r.get('findings').textContent, /Reset scope/);
+  assert.match(r.get('scopeCount').textContent, /Reset scope/);
   r.change('colorBy', 'module'); r.change('topN', '20');
   assert.match(brief(r), /Waiter rows: 0/);
   click(r, 'scopeReset');

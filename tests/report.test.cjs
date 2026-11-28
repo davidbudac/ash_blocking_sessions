@@ -11,11 +11,12 @@ const laneSessions = r => r.lanes().sessions();
 const ms = s => new Date(f.time(s)).getTime();
 const classic = (data, controls = {}, meta) => render(data, Object.assign({ treeMode: 'classic' }, controls), meta);
 const text = html => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-function kpi(r, label) {
-  const pairs = Array.from(r.get('kpis').innerHTML.matchAll(/class="num">([^<]*)<\/div>\s*<div class="lbl">([^<]*)/g));
-  const pair = pairs.find(m => m[2].includes(label));
-  assert.ok(pair, 'KPI should exist: ' + label);
-  return pair[1];
+// Sample-weight blocked session-time of the current scope, as the incident brief states it.
+function blockedSeconds(r) {
+  r.get('briefRedact').checked = false; r.get('briefDownload').dispatch('click');
+  const m = /Sample-weight blocked session-time \(seconds\): ([\d.]+)/.exec(r.get('briefText').value);
+  assert.ok(m, 'brief should state the blocked session-time');
+  return Number(m[1]);
 }
 
 test('capture merges partial series like ECharts without losing render callbacks', () => {
@@ -29,14 +30,14 @@ test('capture merges partial series like ECharts without losing render callbacks
 test('empty data renders a useful empty state without initializing charts', () => {
   const r = render([]);
   assert.match(r.get('lanes-view').innerHTML, /No blocking samples/i);
-  assert.match(r.get('findings').innerHTML, /no blocking/i);
+  assert.match(r.get('scopeCount').textContent, /no blocking/i);
   assert.equal(Object.keys(r.charts).length, 0);
 });
 
 test('reused instance/SID retains distinct serial identities and labels', () => {
   const r = classic([f.row(0, { module: 'OLD_SESSION' }), f.row(10, { serial: 201, module: 'NEW_SESSION' })], { laneStack: 'never' });
-  assert.equal(kpi(r, 'Waiting sessions'), '2');
   assert.equal(laneSessions(r).size, 3, 'two incarnations plus one root');
+  assert.ok(laneSessions(r).has('1:20,200') && laneSessions(r).has('1:20,201'));
   r.get('treeNext').dispatch('click');
   assert.match(names(r), /NEW_SESSION/);
   assert.doesNotMatch(names(r), /OLD_SESSION/);
@@ -45,31 +46,30 @@ test('reused instance/SID retains distinct serial identities and labels', () => 
 test('unknown blocker serial is explicit and never merged with known incarnations', () => {
   const unknown = f.row(0); delete unknown.bSer;
   const r = render([unknown, f.row(10), f.row(20, { bSer: 101 })], { laneStack: 'never' });
-  assert.equal(kpi(r, 'Blocking sessions'), '3');
   assert.equal(laneSessions(r).size, 4, 'one waiter and three distinct blocker identities');
   assert.match(text(r.get('sampleTableWrap').innerHTML), /unknown|serial[^.]{0,35}\?/i);
 });
 
 test('ON CPU enrichment is positive activity evidence, never an idle verdict', () => {
   const r = render([f.row(0, { bState: 'ON CPU', bSqlId: 'rootsql' })]);
-  const findings = text(r.get('findings').innerHTML);
-  assert.match(findings, /ON CPU/i);
-  assert.doesNotMatch(findings, /was idle|likely an uncommitted transaction/i);
-  assert.match(text(r.get('sampleTableWrap').innerHTML), /ON CPU/i);
+  const detail = text(r.get('sampleTableWrap').innerHTML);
+  assert.match(detail, /ON CPU/i);
+  assert.doesNotMatch(detail, /was idle|likely an uncommitted transaction/i);
 });
 
 test('missing blocker evidence is uncertainty rather than proof of idleness', () => {
   const r = render([f.row(0)]);
-  const findings = text(r.get('findings').innerHTML);
-  assert.match(findings, /not sampled|not captured|unknown|no .*evidence|absent/i);
-  assert.doesNotMatch(findings, /was idle|likely an uncommitted transaction/i);
+  const detail = text(r.get('sampleTableWrap').innerHTML);
+  assert.match(detail, /not observed \/ unknown/i);
+  assert.match(detail, /absence from ASH does not prove idleness|Blocker activity is unknown/i);
+  assert.doesNotMatch(detail, /was idle|likely an uncommitted transaction/i);
 });
 
 test('sparse blocking observations do not turn a long gap into blocked duration', () => {
   const r = render([f.row(0), f.row(600)], { laneStack: 'never' });
   // Historical ASH coverage is nominally 10 seconds per observation, not the
   // distance between the only two blocking timestamps in the entire window.
-  assert.equal(kpi(r, 'Blocked session-time'), '20s');
+  assert.equal(blockedSeconds(r), 20);
   const waiting = r.lanes().bars('1:20,200').filter(b => b.kind === 'wait');
   assert.equal(waiting.length, 2, 'two separate observations, not one long bar');
   assert.ok(waiting.every(b => b.samples === 1 && b.t0 === b.t1), 'each sparse bar must represent exactly one sample');
@@ -77,15 +77,15 @@ test('sparse blocking observations do not turn a long gap into blocked duration'
 
 test('explicit row weights determine blocked time independently of cell cadence', () => {
   const r = render([f.row(0, { sampleWeightMs: 15000 }), f.row(10, { sampleWeightMs: 5000 })]);
-  assert.equal(kpi(r, 'Blocked session-time'), '20s');
+  assert.equal(blockedSeconds(r), 20);
   const fallback = render([f.row(0, { usecsPerRow: 1200000 })], {}, Object.assign({}, f.meta, { sampleWeightFactor: 10 }));
-  assert.equal(kpi(fallback, 'Blocked session-time'), '12s');
+  assert.equal(blockedSeconds(fallback), 12);
 });
 
 test('ON CPU overrides a stale event name in blocker evidence', () => {
   const r = render([f.row(0, { bState: 'ON CPU', bEv: 'db file sequential read' })]);
-  assert.match(text(r.get('findings').innerHTML), /ON CPU/);
-  assert.doesNotMatch(text(r.get('findings').innerHTML), /waiting: db file sequential read/);
+  assert.match(text(r.get('sampleTableWrap').innerHTML), /Doing ON CPU|activity ON CPU/);
+  assert.doesNotMatch(text(r.get('sampleTableWrap').innerHTML), /waiting: db file sequential read|activity waiting/);
 });
 
 test('selected-sample topology follows changing parents and survives cycles', () => {
@@ -120,10 +120,10 @@ test('fan-in grouping expands, search rings matches, selection isolates and rese
   r.get('sessSearch').dispatch('keydown', { key: 'Enter' });
   assert.equal(r.graph().data.length, 2, 'search Enter isolates the matching chain');
   assert.match(text(r.get('treeChain').innerHTML), /only/i);
-  const summary = r.get('kpis').innerHTML;
+  const scope = r.get('scopeCount').textContent;
   r.background(ms(0));
   assert.equal(r.graph().data.length, 9);
-  assert.equal(r.get('kpis').innerHTML, summary, 'selection keeps whole-window findings');
+  assert.equal(r.get('scopeCount').textContent, scope, 'selection never changes the scope');
   r.get('sessSearch').value = ''; r.get('sessSearch').dispatch('input'); r.flushTimers();
   assert.equal(r.get('sessMatch').textContent, '');
   assert.ok(r.graph().data.every(n => n.itemStyle.borderColor !== '#f1c40f'));
@@ -169,8 +169,8 @@ test('rich checked-in demo data renders through the current template', () => {
   assert.ok(bars.some(b => b.kind === 'hold'));
   const c = classic(demo.data, {}, demo.meta);
   assert.ok(c.graph().data.length > 5);
-  assert.match(r.get('findings').innerHTML, /windowSql/);
-  assert.ok(!/NaN|Invalid Date/.test(r.get('kpis').innerHTML + r.get('treeTime').textContent));
+  assert.match(r.get('windowSqlBox').innerHTML, /windowSql/);
+  assert.ok(!/NaN|Invalid Date/.test(r.get('scopeCount').textContent + r.get('treeTime').textContent));
 });
 
 // Enable after regenerating the checked-in demo. Template behavior remains the
@@ -180,7 +180,7 @@ test('regenerated demo and injected template expose identical render output', { 
   const fixture = embeddedData(demoFile);
   const a = renderReport({ file: TEMPLATE, ...fixture });
   const b = renderReport({ file: demoFile, ...fixture });
-  for (const id of ['kpis', 'findings', 'treeTime', 'treeStat', 'treeChain', 'sampleSel', 'sampleTableWrap', 'laneNote']) {
+  for (const id of ['scopeCount', 'windowSqlBox', 'treeTime', 'treeStat', 'treeChain', 'sampleSel', 'sampleTableWrap', 'laneNote']) {
     assert.equal(a.get(id).innerHTML, b.get(id).innerHTML, id + ' HTML');
     assert.equal(a.get(id).textContent, b.get(id).textContent, id + ' text');
   }

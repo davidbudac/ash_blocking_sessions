@@ -20,13 +20,12 @@ in the browser (no database, no install).
 
 ## What the report shows
 
-- **Key findings** — estimated blocked session-time, the biggest observed root
-  blocker, sampled blocker activity (ON CPU, waiting, or unknown), peak
-  concurrency, and the last observed blocking sample. Missing ASH evidence
-  does not prove idleness or establish when contention resolved.
-- **Investigation scope** — exact, combined filters for container ID, service,
-  module, object and SQL ID. Summaries, timelines and details recalculate for
-  matching waiter samples, retaining their referenced blocker context.
+- **Investigation panel** — one place for everything that changes the report:
+  scope (exact, combined filters for container ID, service, module, object and
+  SQL ID, plus the contention episode), display (color, session label, ×N
+  grouping, lane budget), session Find and export. Timelines and details
+  recalculate for matching waiter samples, retaining their referenced blocker
+  context.
 - **Contention episodes** — observed bursts separated by gaps longer than two
   bounded sample intervals, with recurrence counts, weighted blocked time,
   peak waiters and observed blocker changes. Select an episode to restrict the
@@ -41,13 +40,21 @@ in the browser (no database, no install).
 - **Blocking tree** — click any sample (or any session's cell) to see the exact
   chain shape at that instant: root blockers, fan-in, chain depth, per-edge wait
   events. Step sample-by-sample to watch chains form and collapse.
-- **Sample detail** — per session: `SID,SERIAL#`, user, module/action, program,
-  machine, service, client id, session type, the **contended object**, SQL id +
-  operation + exec start + plan hash, top-level SQL, **PL/SQL entry point**,
-  **transaction XID**, decoded enqueue (type / resource / requested mode —
-  e.g. `TX-usn.slot.seq mode X`), current file/block/row, time in wait, plus a
-  short **root-cause hint** per wait. SQL text is embedded in the report, so it
-  reads fully offline.
+- **Session labels** — pick what names a session everywhere (SID · user ·
+  module, SID · program, user · program, SID · SQL id, module/action, …).
+- **Sample detail** — a tree table: one row per session under its blocker
+  (similar waiters fold into ×N rows), with what it was doing, the object/lock,
+  the SQL and how long it had been waiting. Click a row for `SID,SERIAL#`, user,
+  module/action, program, machine, service, client id, session type, the
+  **contended object**, SQL id + operation + exec start + plan hash, top-level
+  SQL, **PL/SQL entry point**, **transaction XID**, decoded enqueue (type /
+  resource / requested mode — e.g. `TX-usn.slot.seq mode X`), current
+  file/block/row, plus a short **root-cause hint** per wait.
+- **SQL involved in blocking** — every statement blocked sessions ran and each
+  holder ran while blocking: full SQL text, plan hash values, AWR statistics
+  over the window's snapshots (executions, elapsed / CPU / application-wait
+  time, gets, rows, per execution), and the execution plan with predicates from
+  `DBA_HIST_SQL_PLAN`. Everything is embedded, so it reads fully offline.
 - **Do it yourself SQL** — every sample (and the whole window) comes with a
   copy-paste `SELECT *` set against `DBA_HIST_ACTIVE_SESS_HISTORY`: the
   depth-indented blocking tree at that instant, all chain sessions, the root
@@ -120,14 +127,15 @@ timestamp and process ID. See [packaging details](PACKAGING.md).
    hours (the emitter refuses > 100k blocking samples — narrow the window
    rather than raising the guard). The report spans all containers; blocking
    chains never cross a container, so per-PDB chains stay cleanly separated.
-3. Read top-down: key findings for the evidence, timeline for who suffered and
-   who held the locks, then click into samples for the tree and the
-   object/SQL detail.
+3. Read top-down: set the scope in the investigation panel, use the timeline
+   for who suffered and who held the locks, then click into samples for the
+   graph, the sample detail and the SQL involved.
 
 Caveats: `DBA_HIST` keeps roughly one ASH sample every 10 seconds, so sub-10s
 blips can be invisible. Blocked session-time is a sample-weight estimate:
-new reports retain `USECS_PER_ROW` and use an explicitly recorded historical
-retention factor of 10; older reports assume 10 seconds per retained row.
+new reports weight each row by its `USECS_PER_ROW`, which in `DBA_HIST` already
+reflects the ~10 s retained interval (reports generated before this fix counted
+it ten times too high); reports without weights assume 10 seconds per row.
 Gaps between blocking observations never become the sampling interval. An empty
 report means no *blocking* samples were captured in the requested window.
 Session identities include instance, SID and serial number; an unresolved
