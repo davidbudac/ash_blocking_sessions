@@ -49,7 +49,10 @@ function renderReport({ file = TEMPLATE, meta = {}, data = [], controls = {} } =
     const selected = opts.find(o => /\bselected\b/.test(o[1] + o[3])) || opts[0];
     if (selected) get(m[1]).value = selected[2];
   }
-  for (const m of html.matchAll(/<input\b[^>]*id="([^"]+)"[^>]*>/gi)) get(m[1]).value = (m[0].match(/value="([^"]*)"/) || [,''])[1];
+  for (const m of html.matchAll(/<input\b[^>]*id="([^"]+)"[^>]*>/gi)) {
+    get(m[1]).value = (m[0].match(/value="([^"]*)"/) || [,''])[1];
+    get(m[1]).checked = /\bchecked\b/.test(m[0]);   // checkbox defaults (e.g. #graphHighlight)
+  }
   const toggles = Array.from(html.matchAll(/<input\b[^>]*data-id="([^"]+)"[^>]*>/gi), m => Object.assign(element(), { dataset: { id: m[1] }, checked: /\bchecked\b/.test(m[0]) }));
   for (const [id, value] of Object.entries(controls)) get(id).value = String(value);
   const document = { getElementById: get, querySelectorAll: s => s.includes('#idToggles') ? toggles : [], createElement: () => element(), addEventListener() {}, createRange: () => ({ selectNodeContents() {} }), execCommand() {} };
@@ -71,13 +74,16 @@ function renderReport({ file = TEMPLATE, meta = {}, data = [], controls = {} } =
   // Generated reports embed ECharts itself. Keep the stub as the chart boundary;
   // execute only the data assignment and the report application in this harness.
   const scripts = Array.from(html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)).filter(m =>
-    !/\bsrc=/.test(m[1]) && (/window\.ASH_DATA\s*=/.test(m[2]) || /function renderSummary\(/.test(m[2])));
+    !/\bsrc=/.test(m[1]) && (/window\.ASH_DATA\s*=/.test(m[2]) || /ASH_LINKED = Object\.freeze/.test(m[2])));
   for (const script of scripts) vm.runInContext(script[2], context, { timeout: 5000, filename: file });
-  return { charts, get, elements, change(id, value) { get(id).value = String(value); get(id).dispatch('change'); },
+  return { charts, get, elements, window, change(id, value) { get(id).value = String(value); get(id).dispatch('change'); },
     flushTimers() { const pending = Array.from(timers.values()); timers.clear(); pending.forEach(fn => fn()); },
+    // classic tree (treeMode: 'classic'): the ECharts graph series
     graph() { return (charts['chart-tree']._last.series || []).find(s => s.type === 'graph'); },
-    lanes() { return charts['chart-lanes']._last.series[0]; },
-    background(t) { for (const fn of charts['chart-lanes'].zrHandlers.click || []) fn({ target: null, offsetX: t, offsetY: 0 }); }
+    // linked views: test hooks exposed by the report (window.ASH_LINKED.views)
+    lanes() { return window.ASH_LINKED.views.lanes; },
+    stable() { return window.ASH_LINKED.views.graph; },
+    background(t) { window.ASH_LINKED.views.lanes.click({ t }); }
   };
 }
 module.exports = { renderReport, embeddedData, TEMPLATE, merge };

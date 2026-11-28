@@ -1,0 +1,25 @@
+/* Linked prototype layout: header, overview, lanes, graph, detail. "side" puts lanes and graph next to each other. */
+.wrap.wide{max-width:1400px}
+.lk-head{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 12px}
+.lk-head h1{font-size:20px;margin:0;flex:1 1 320px;text-wrap:balance}
+.lk-head p{flex:1 1 100%;margin:0;color:var(--m-muted);max-width:110ch}
+.lk-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12.5px;color:var(--m-muted)}
+.lk-tools input[type=search]{font:inherit;color:var(--m-fg);background:var(--m-card);border:1px solid var(--m-line);border-radius:6px;padding:3px 8px;width:220px}
+.lk-tools select{font:inherit;color:var(--m-fg);background:var(--m-soft);border:1px solid var(--m-line);border-radius:6px;padding:2px 6px}
+.panel{background:var(--m-card);border:1px solid var(--m-line);border-radius:var(--m-radius);padding:12px 14px;margin:0 0 14px;min-width:0}
+.panel h2{font-size:13px;margin:0 0 6px;text-transform:uppercase;letter-spacing:.04em;color:var(--m-muted);font-weight:600}
+.panel h2 .note{text-transform:none;letter-spacing:0;font-weight:normal;margin-left:8px}
+.views{display:block}
+body.side .views{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start}
+#detail h3{font-size:14px;margin:0 0 6px;display:flex;gap:8px;align-items:baseline}
+#detail h3 button{margin-left:auto;font:inherit;background:var(--m-soft);border:1px solid var(--m-line);border-radius:6px;color:var(--m-fg);cursor:pointer}
+#detail p{margin:4px 0;font-size:12.5px}
+#detail table{border-collapse:collapse;font-size:12px;margin:6px 0;width:100%}
+#detail th,#detail td{border-bottom:1px solid var(--m-line);padding:3px 6px;text-align:left;vertical-align:top}
+#detail th{color:var(--m-muted);font-weight:600}
+#detail .sql code{font-family:var(--m-mono)}
+#detail .muted,.muted{color:var(--m-muted)}
+#detail .warn{color:#b9770e}
+#detail a{color:var(--m-accent)}
+.sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 3px 0 6px;vertical-align:-1px}
+.mctl label{display:inline-flex;gap:4px;align-items:center}

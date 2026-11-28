@@ -7,13 +7,16 @@ const f = require('./fixtures.cjs');
 const file = process.env.ASH_TEST_REPORT ? path.resolve(process.env.ASH_TEST_REPORT) : TEMPLATE;
 const render = (data, controls = {}, meta = f.meta) => renderReport({ file, data, meta, controls });
 const names = r => r.graph().data.map(n => n.name).join('\n');
-const laneSessions = r => new Set(r.lanes().data.filter(d => d._run).map(d => d._run.sid));
+const laneSessions = r => r.lanes().sessions();
+const ms = s => new Date(f.time(s)).getTime();
+const classic = (data, controls = {}, meta) => render(data, Object.assign({ treeMode: 'classic' }, controls), meta);
 const text = html => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-function kpi(r, label) {
-  const pairs = Array.from(r.get('kpis').innerHTML.matchAll(/class="num">([^<]*)<\/div>\s*<div class="lbl">([^<]*)/g));
-  const pair = pairs.find(m => m[2].includes(label));
-  assert.ok(pair, 'KPI should exist: ' + label);
-  return pair[1];
+// Sample-weight blocked session-time of the current scope, as the incident brief states it.
+function blockedSeconds(r) {
+  r.get('briefRedact').checked = false; r.get('briefDownload').dispatch('click');
+  const m = /Sample-weight blocked session-time \(seconds\): ([\d.]+)/.exec(r.get('briefText').value);
+  assert.ok(m, 'brief should state the blocked session-time');
+  return Number(m[1]);
 }
 
 test('capture merges partial series like ECharts without losing render callbacks', () => {
@@ -26,15 +29,15 @@ test('capture merges partial series like ECharts without losing render callbacks
 
 test('empty data renders a useful empty state without initializing charts', () => {
   const r = render([]);
-  assert.match(r.get('chart-lanes').innerHTML, /No blocking samples/i);
-  assert.match(r.get('findings').innerHTML, /no blocking/i);
+  assert.match(r.get('lanes-view').innerHTML, /No blocking samples/i);
+  assert.match(r.get('scopeCount').textContent, /no blocking/i);
   assert.equal(Object.keys(r.charts).length, 0);
 });
 
 test('reused instance/SID retains distinct serial identities and labels', () => {
-  const r = render([f.row(0, { module: 'OLD_SESSION' }), f.row(10, { serial: 201, module: 'NEW_SESSION' })], { laneStack: 'never' });
-  assert.equal(kpi(r, 'Waiting sessions'), '2');
+  const r = classic([f.row(0, { module: 'OLD_SESSION' }), f.row(10, { serial: 201, module: 'NEW_SESSION' })], { laneStack: 'never' });
   assert.equal(laneSessions(r).size, 3, 'two incarnations plus one root');
+  assert.ok(laneSessions(r).has('1:20,200') && laneSessions(r).has('1:20,201'));
   r.get('treeNext').dispatch('click');
   assert.match(names(r), /NEW_SESSION/);
   assert.doesNotMatch(names(r), /OLD_SESSION/);
@@ -43,51 +46,50 @@ test('reused instance/SID retains distinct serial identities and labels', () => 
 test('unknown blocker serial is explicit and never merged with known incarnations', () => {
   const unknown = f.row(0); delete unknown.bSer;
   const r = render([unknown, f.row(10), f.row(20, { bSer: 101 })], { laneStack: 'never' });
-  assert.equal(kpi(r, 'Blocking sessions'), '3');
   assert.equal(laneSessions(r).size, 4, 'one waiter and three distinct blocker identities');
   assert.match(text(r.get('sampleTableWrap').innerHTML), /unknown|serial[^.]{0,35}\?/i);
 });
 
 test('ON CPU enrichment is positive activity evidence, never an idle verdict', () => {
   const r = render([f.row(0, { bState: 'ON CPU', bSqlId: 'rootsql' })]);
-  const findings = text(r.get('findings').innerHTML);
-  assert.match(findings, /ON CPU/i);
-  assert.doesNotMatch(findings, /was idle|likely an uncommitted transaction/i);
-  assert.match(text(r.get('sampleTableWrap').innerHTML), /ON CPU/i);
+  const detail = text(r.get('sampleTableWrap').innerHTML);
+  assert.match(detail, /ON CPU/i);
+  assert.doesNotMatch(detail, /was idle|likely an uncommitted transaction/i);
 });
 
 test('missing blocker evidence is uncertainty rather than proof of idleness', () => {
   const r = render([f.row(0)]);
-  const findings = text(r.get('findings').innerHTML);
-  assert.match(findings, /not sampled|not captured|unknown|no .*evidence|absent/i);
-  assert.doesNotMatch(findings, /was idle|likely an uncommitted transaction/i);
+  const detail = text(r.get('sampleTableWrap').innerHTML);
+  assert.match(detail, /not observed \/ unknown/i);
+  assert.match(detail, /absence from ASH does not prove idleness|Blocker activity is unknown/i);
+  assert.doesNotMatch(detail, /was idle|likely an uncommitted transaction/i);
 });
 
 test('sparse blocking observations do not turn a long gap into blocked duration', () => {
   const r = render([f.row(0), f.row(600)], { laneStack: 'never' });
   // Historical ASH coverage is nominally 10 seconds per observation, not the
   // distance between the only two blocking timestamps in the entire window.
-  assert.equal(kpi(r, 'Blocked session-time'), '20s');
-  const waiting = r.lanes().data.filter(d => d._run && d._run.filled);
-  const widths = waiting.map(d => d.value[2] - d.value[1]);
-  assert.ok(widths.every(ms => ms <= 10000), 'each sparse cell must represent at most one sample');
+  assert.equal(blockedSeconds(r), 20);
+  const waiting = r.lanes().bars('1:20,200').filter(b => b.kind === 'wait');
+  assert.equal(waiting.length, 2, 'two separate observations, not one long bar');
+  assert.ok(waiting.every(b => b.samples === 1 && b.t0 === b.t1), 'each sparse bar must represent exactly one sample');
 });
 
 test('explicit row weights determine blocked time independently of cell cadence', () => {
   const r = render([f.row(0, { sampleWeightMs: 15000 }), f.row(10, { sampleWeightMs: 5000 })]);
-  assert.equal(kpi(r, 'Blocked session-time'), '20s');
+  assert.equal(blockedSeconds(r), 20);
   const fallback = render([f.row(0, { usecsPerRow: 1200000 })], {}, Object.assign({}, f.meta, { sampleWeightFactor: 10 }));
-  assert.equal(kpi(fallback, 'Blocked session-time'), '12s');
+  assert.equal(blockedSeconds(fallback), 12);
 });
 
 test('ON CPU overrides a stale event name in blocker evidence', () => {
   const r = render([f.row(0, { bState: 'ON CPU', bEv: 'db file sequential read' })]);
-  assert.match(text(r.get('findings').innerHTML), /ON CPU/);
-  assert.doesNotMatch(text(r.get('findings').innerHTML), /waiting: db file sequential read/);
+  assert.match(text(r.get('sampleTableWrap').innerHTML), /Doing ON CPU|activity ON CPU/);
+  assert.doesNotMatch(text(r.get('sampleTableWrap').innerHTML), /waiting: db file sequential read|activity waiting/);
 });
 
 test('selected-sample topology follows changing parents and survives cycles', () => {
-  const r = render(f.changing, { treeGroup: 'off' });
+  const r = classic(f.changing, { treeGroup: 'off' });
   assert.equal(r.graph().data.length, 3);
   assert.ok(r.graph().data.some(n => n.itemStyle.color === '#e67e22'), 'middle session both waits and blocks');
   const first = r.get('treeTime').textContent;
@@ -104,7 +106,7 @@ test('selected-sample topology follows changing parents and survives cycles', ()
 });
 
 test('fan-in grouping expands, search rings matches, selection isolates and resets', () => {
-  const r = render(f.fanIn);
+  const r = classic(f.fanIn);
   const grouped = r.graph().data.find(n => /×6/.test(n.name));
   assert.ok(grouped, 'six sibling waiters should form one visible group');
   assert.equal(r.graph().data.length, 4);
@@ -118,22 +120,21 @@ test('fan-in grouping expands, search rings matches, selection isolates and rese
   r.get('sessSearch').dispatch('keydown', { key: 'Enter' });
   assert.equal(r.graph().data.length, 2, 'search Enter isolates the matching chain');
   assert.match(text(r.get('treeChain').innerHTML), /only/i);
-  const summary = r.get('kpis').innerHTML;
-  r.background(new Date(f.time(0)).getTime());
+  const scope = r.get('scopeCount').textContent;
+  r.background(ms(0));
   assert.equal(r.graph().data.length, 9);
-  assert.equal(r.get('kpis').innerHTML, summary, 'selection keeps whole-window findings');
-  assert.equal(r.lanes().type, 'custom', 'partial selection refresh preserves custom renderer');
+  assert.equal(r.get('scopeCount').textContent, scope, 'selection never changes the scope');
   r.get('sessSearch').value = ''; r.get('sessSearch').dispatch('input'); r.flushTimers();
   assert.equal(r.get('sessMatch').textContent, '');
   assert.ok(r.graph().data.every(n => n.itemStyle.borderColor !== '#f1c40f'));
 });
 
 test('timeline click isolates a chain; background restores all; keyboard steps preserve isolation', () => {
-  const r = render(f.fanIn);
-  const lane = r.lanes().data.find(d => d._run && d._run.samples.some(s => s.module === 'OTHER'));
-  assert.ok(lane);
-  r.charts['chart-lanes'].emit('click', { data: lane, event: { offsetX: new Date(f.time(0)).getTime(), offsetY: 0 } });
+  const r = classic(f.fanIn);
+  assert.ok(r.lanes().sessions().has('1:80,800'));
+  r.lanes().click({ k: '1:80,800', t: ms(0) });
   assert.equal(r.graph().data.length, 2);
+  assert.equal(r.window.ASH_LINKED.selection.state.focus, '1:80,800', 'clicking a lane cell pins that session');
   const before = r.get('treeTime').textContent;
   r.get('treePanel').dispatch('keydown', { key: 'ArrowRight', target: { tagName: 'SECTION' } });
   assert.notEqual(r.get('treeTime').textContent, before);
@@ -141,15 +142,16 @@ test('timeline click isolates a chain; background restores all; keyboard steps p
   const after = r.get('treeTime').textContent;
   r.get('treePanel').dispatch('keydown', { key: 'ArrowRight', target: { tagName: 'INPUT' } });
   assert.equal(r.get('treeTime').textContent, after, 'typing in search must not step the sample');
-  r.background(new Date(f.time(10)).getTime());
+  r.background(ms(10));
   assert.equal(r.graph().data.length, 4);
+  assert.equal(r.window.ASH_LINKED.selection.state.focus, null, 'background click unpins');
 });
 
 test('stacking conserves fan-in membership and node drill-down includes downstream SQL evidence', () => {
-  const r = render(f.fanIn, { laneStack: 'always' });
-  const stack = r.lanes().data.find(d => d._run && d._run.stack);
+  const r = classic(f.fanIn, { laneStack: 'always' });
+  const stack = r.lanes().rows().find(x => x.kind === 'group');
   assert.ok(stack);
-  assert.equal(stack._run.stack.members.length, 6);
+  assert.equal(stack.members.length, 6);
   const root = r.graph().data.find(n => n._node && n._node.isBlocker && !n._node.isWaiter && /ROOT/.test(n.name));
   r.charts['chart-tree'].emit('click', { dataType: 'node', data: root });
   const details = r.get('sampleTableWrap').innerHTML;
@@ -160,12 +162,15 @@ test('rich checked-in demo data renders through the current template', () => {
   const demo = embeddedData(path.resolve(__dirname, '../reports/ash_blocking_demo.html'));
   assert.ok(demo.data.length > 100, 'fixture should remain representative');
   const r = render(demo.data, {}, demo.meta);
-  assert.equal(r.lanes().type, 'custom');
-  assert.ok(r.graph().data.length > 5);
-  assert.ok(r.lanes().data.some(d => d._run && d._run.filled));
-  assert.ok(r.lanes().data.some(d => d._run && !d._run.filled));
-  assert.match(r.get('findings').innerHTML, /windowSql/);
-  assert.ok(!/NaN|Invalid Date/.test(r.get('kpis').innerHTML + r.get('treeTime').textContent));
+  assert.ok(r.lanes().rows().length > 5);
+  assert.ok(r.stable().rows().length > 5);
+  const bars = [...r.lanes().sessions()].flatMap(k => r.lanes().bars(k));
+  assert.ok(bars.some(b => b.kind === 'wait'));
+  assert.ok(bars.some(b => b.kind === 'hold'));
+  const c = classic(demo.data, {}, demo.meta);
+  assert.ok(c.graph().data.length > 5);
+  assert.match(r.get('windowSqlBox').innerHTML, /windowSql/);
+  assert.ok(!/NaN|Invalid Date/.test(r.get('scopeCount').textContent + r.get('treeTime').textContent));
 });
 
 // Enable after regenerating the checked-in demo. Template behavior remains the
@@ -175,7 +180,7 @@ test('regenerated demo and injected template expose identical render output', { 
   const fixture = embeddedData(demoFile);
   const a = renderReport({ file: TEMPLATE, ...fixture });
   const b = renderReport({ file: demoFile, ...fixture });
-  for (const id of ['kpis', 'findings', 'treeTime', 'treeStat', 'treeChain', 'sampleSel', 'sampleTableWrap', 'laneNote']) {
+  for (const id of ['scopeCount', 'windowSqlBox', 'treeTime', 'treeStat', 'treeChain', 'sampleSel', 'sampleTableWrap', 'laneNote']) {
     assert.equal(a.get(id).innerHTML, b.get(id).innerHTML, id + ' HTML');
     assert.equal(a.get(id).textContent, b.get(id).textContent, id + ' text');
   }

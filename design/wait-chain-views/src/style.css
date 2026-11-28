@@ -1,0 +1,67 @@
+/* Layout: one centred column of idea cards; chart ink from tokens, data colours fixed (OEM wait-class palette). */
+:root{
+  --m-fg:#1f2a36; --m-muted:#5c6978; --m-line:#dde3ea; --m-card:#ffffff; --m-bg:#f2f4f7;
+  --m-accent:#2c5f86; --m-soft:#eaeff4; --m-tip-bg:#1f2a36; --m-tip-fg:#ffffff; --m-radius:10px;
+  --m-font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --m-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --m-fg:#e2e7ed; --m-muted:#9ba7b5; --m-line:#2c3642; --m-card:#151b22; --m-bg:#0d1116;
+  --m-accent:#86b4dc; --m-soft:#202933; --m-tip-bg:#e2e7ed; --m-tip-fg:#10151b; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --m-fg:#e2e7ed; --m-muted:#9ba7b5; --m-line:#2c3642; --m-card:#151b22; --m-bg:#0d1116;
+  --m-accent:#86b4dc; --m-soft:#202933; --m-tip-bg:#e2e7ed; --m-tip-fg:#10151b; color-scheme:dark }
+body{background:var(--m-bg);color:var(--m-fg)}
+.wrap{max-width:1060px;margin:0 auto;padding-block:24px 60px;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px))}
+.page-head h1{text-wrap:balance}
+.idea h2{text-wrap:balance;min-width:0}
+.idea .notes > div{min-width:0}
+.mtip{background:var(--m-tip-bg);color:var(--m-tip-fg)}
+.group-head{margin:30px 0 12px;font-size:18px;text-wrap:balance}
+.group-head + p{margin:-6px 0 14px;color:var(--m-muted)}
+.mctl button:focus-visible,.mctl select:focus-visible,.mctl input:focus-visible{outline:2px solid var(--m-accent);outline-offset:1px}
+
+body{font-family:var(--m-font);color:var(--m-fg);font-size:13.5px;line-height:1.45;margin:0}
+.page-head h1{font-size:20px;margin:0 0 4px}
+.page-head p{margin:0 0 6px;color:var(--m-muted)}
+.idea{background:var(--m-card);border:1px solid var(--m-line);border-radius:var(--m-radius);padding:16px;margin:0 0 18px}
+.idea header{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.idea .num{font:600 12px var(--m-mono);color:var(--m-muted);border:1px solid var(--m-line);border-radius:6px;padding:1px 6px}
+.idea h2{font-size:16.5px;margin:0;flex:1 1 auto}
+.idea .scores{display:flex;gap:12px;font-size:11px;color:var(--m-muted)}
+.idea .scores b{color:var(--m-fg);letter-spacing:1px;font-weight:normal}
+.idea .q{margin:6px 0 10px;color:var(--m-muted);font-style:italic}
+.idea .viz{margin:4px 0 8px;position:relative}
+.idea .notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 18px;font-size:12.5px}
+.idea .notes h4{margin:6px 0 2px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--m-muted)}
+.idea .notes ul{margin:0;padding-left:16px}
+.idea .notes li{margin:2px 0}
+code{font-family:var(--m-mono);font-size:.92em}
+/* SVG mockup styling */
+svg.mk{font-family:var(--m-font);overflow:visible}
+svg.mk text{fill:var(--m-fg);font-size:11px}
+svg.mk text.muted,svg.mk text.tick,svg.mk text.lg{fill:var(--m-muted)}
+svg.mk text.tick{font-size:10px}
+svg.mk text.lg{font-size:10.5px}
+svg.mk text.small{font-size:9.5px}
+svg.mk text.b{font-weight:600}
+svg.mk text.mono{font-family:var(--m-mono);font-size:10px}
+svg.mk .axis{stroke:var(--m-muted);stroke-width:1;opacity:.6}
+svg.mk .grid{stroke:var(--m-line);stroke-width:1}
+svg.mk .soft{fill:var(--m-soft)}
+svg.mk .ink{fill:var(--m-fg)}
+svg.mk .stroke-ink{stroke:var(--m-fg)}
+svg.mk .card{fill:var(--m-card);stroke:var(--m-line)}
+.mtip{position:fixed;z-index:99;display:none;pointer-events:none;max-width:320px;
+  border:1px solid var(--m-line);border-radius:6px;padding:6px 8px;font:12px/1.4 var(--m-font);box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.mtip b{font-weight:600}
+/* small HTML controls inside mockups */
+.mctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--m-muted);margin:0 0 6px}
+.mctl button,.mctl select{font:inherit;font-size:12px;color:var(--m-fg);background:var(--m-soft);border:1px solid var(--m-line);border-radius:6px;padding:2px 8px;cursor:pointer}
+.mctl input[type=range]{flex:1 1 200px}
+
+.dataset{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px;font-size:12.5px;color:var(--m-muted)}
+.dataset a{color:var(--m-fg);text-decoration:none;border:1px solid var(--m-line);background:var(--m-card);border-radius:999px;padding:4px 12px}
+.dataset a small{color:var(--m-muted);margin-left:4px}
+.dataset a[aria-current]{border-color:var(--m-accent);box-shadow:inset 0 0 0 1px var(--m-accent);font-weight:600}
+.dataset a:focus-visible{outline:2px solid var(--m-accent);outline-offset:2px}

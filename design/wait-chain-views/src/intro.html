@@ -1,0 +1,43 @@
+<header class="page-head">
+  <h1>Wait chains over time — alternative views</h1>
+  <p>Mockups only (nothing implemented). Every chart is drawn from the real demo fixture
+    (CDB1, 08:03–08:10, 1028 blocked samples, 40 samples, 9 chains). Hover for details.</p>
+</header>
+<nav class="dataset" aria-label="Dataset">
+  <span>Dataset</span>
+  <a href="#" data-ds="demo">Demo fixture <small>peak 56 waiting · 9 roots</small></a>
+  <a href="#stress" data-ds="stress">Stress <small>peak ≈210 waiting · 115 roots · depth 5 · convoy · RAC</small></a>
+</nav>
+<script>
+(function () {
+  var cur = /stress/i.test(location.hash) ? 'stress' : 'demo';
+  document.querySelectorAll('.dataset a').forEach(function (a) {
+    if (a.getAttribute('data-ds') === cur) a.setAttribute('aria-current', 'true');
+    a.addEventListener('click', function (e) {
+      e.preventDefault(); if (a.getAttribute('data-ds') === cur) return;
+      location.hash = a.getAttribute('data-ds') === 'stress' ? 'stress' : ''; location.reload();
+    });
+  });
+})();
+</script>
+<article class="idea">
+  <header><span class="num">00</span><h2>What the current view does — and what it can’t say</h2></header>
+  <div class="notes">
+    <div><h4>Today</h4><ul>
+      <li>Overview strip: waiting sessions per sample by wait class.</li>
+      <li>Lanes: one per <i>session</i>, grouped by window-level dominant root. Filled cells mean waiting, outlined cells mean holding.</li>
+      <li>Tree: the blocking forest at <i>one</i> sample, stepped with ← / →.</li>
+    </ul></div>
+    <div><h4>Gaps</h4><ul>
+      <li>It shows victims, not culprits: 57 lanes for 7 minutes, and hundreds for a 2-hour window.</li>
+      <li>Structure over time is split. The lanes freeze it to one parent per session, and the tree shows a single instant. You have to step through 40 samples to watch it evolve.</li>
+      <li>The holder’s own behaviour is an empty outline. Idle-in-transaction, on CPU and on I/O all look the same.</li>
+      <li>There’s no resource axis (row, block, object), no queue dynamics (wait age, release pattern) and no narrative.</li>
+    </ul></div>
+    <div><h4>Scores</h4><ul>
+      <li><b>value</b> is how much it helps a DBA explain the incident.</li>
+      <li><b>effort</b> is the build cost in the current template.</li>
+      <li><b>wild</b> is how far it departs from the current design.</li>
+    </ul></div>
+  </div>
+</article>
