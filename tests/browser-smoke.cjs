@@ -18,20 +18,47 @@ try {
  assert.ok(await page.locator('#graph-view svg').count()>=1,'stable graph renders as SVG');
  await page.screenshot({path:path.join(artifacts,'desktop.png'),fullPage:true});
  const row=await page.evaluate(()=>window.ASH_DATA.find(r=>r.module&&r.svc&&r.obj&&r.sqlId));
- for(const [id,k] of [['Container','conId'],['Service','svc'],['Module','module'],['Object','obj'],['Sql','sqlId']])await page.selectOption('#filter'+id,String(row[k]));
+ // Scope: facet values in the Scope popover (a value missing from the top of a facet goes through the hook).
+ await page.click('#scopeBtn');
+ for(const k of ['conId','svc','module','obj','sqlId']){
+   const btn=page.locator(`#scopeFacets .fv[data-fx="${k}"][data-fv="${String(row[k])}"]`);
+   if(await btn.count())await btn.first().click();else await page.evaluate(([f,v])=>window.ASH_LINKED.views.scope.keep(f,v),[k,String(row[k])]);
+ }
+ assert.ok(await page.locator('#scopePop').isVisible(),'the popover stays open while filtering');
  const count=await page.evaluate(r=>window.ASH_DATA.filter(x=>['conId','svc','module','obj','sqlId'].every(k=>x[k]===r[k])).length,row);
  assert.match(await page.locator('#scopeCount').innerText(),new RegExp('^'+count+' matching'));
- await page.selectOption('#episodeSelect','0');
- await page.locator('.inv-export details summary').first().click();
+ assert.ok(await page.locator('#scopeChips .chip').count()>=4,'active filters show as chips');
+ await page.keyboard.press('Escape');assert.ok(!(await page.locator('#scopePop').isVisible()),'Esc closes the popover');
+ await page.locator('#episodeStrip .ep-seg').first().click();
+ assert.match(await page.locator('#scopeCount').innerText(),/episode 1/);
+ await page.click('#exportBtn');
+ await page.locator('#exportPop details summary').first().click();
  let downloaded=page.waitForEvent('download'); await page.click('#briefDownload'); let download=await downloaded;
  const markdown=fs.readFileSync(await download.path(),'utf8'); assert.match(markdown,/Investigation SQL/);
  assert.equal(markdown,await page.locator('#briefText').inputValue());
  await page.check('#briefRedact'); downloaded=page.waitForEvent('download'); await page.click('#briefDownload'); download=await downloaded;
  const redacted=fs.readFileSync(await download.path(),'utf8'); assert.match(redacted,/aggregate-only/); assert.ok(!redacted.includes(row.module)); assert.ok(!redacted.includes('```'));
- // A module from a different service gives an empty combined scope.
+ await page.click('#exportBtn');
+ // Only a module from a different service gives an empty combined scope.
  const other=await page.evaluate(r=>window.ASH_DATA.find(x=>x.module!==r.module&&!window.ASH_DATA.some(y=>y.module===x.module&&y.svc===r.svc))?.module,row);
- if(other){await page.selectOption('#filterModule',other);assert.match(await page.locator('#scopeCount').innerText(),/^0 matching/);await page.selectOption('#colorBy','module');}
+ if(other){await page.evaluate(m=>window.ASH_LINKED.views.scope.only('module',m),other);assert.match(await page.locator('#scopeCount').innerText(),/^0 matching/);}
+ // Display: segmented buttons drive the hidden selects.
+ await page.click('#displayBtn');
+ await page.locator('#displayPop .seg button[data-v="module"]').click();
+ assert.equal(await page.evaluate(()=>document.getElementById('colorBy').value),'module');
+ assert.equal(await page.locator('#displayPop .seg button[data-v="module"]').getAttribute('aria-pressed'),'true');
+ await page.locator('#labelToks .tok[data-f="prog"]').click();
+ assert.equal(await page.evaluate(()=>document.getElementById('labelPreset').value),'id,user,module,prog');
+ await page.click('#displayBtn');
+ await page.click('#scopeBtn');
  await page.click('#scopeReset');assert.match(await page.locator('#scopeCount').innerText(),/^1028 matching/);
+ await page.click('#scopeBtn');
+ // Click a value in the sample detail: the value menu filters by it.
+ await page.locator('#sampleTableWrap .fval[data-fvf="obj"]').first().click();
+ assert.ok(await page.locator('#valMenu').isVisible(),'value menu opens');
+ await page.locator('#valMenu [data-vm="only"]').click();
+ assert.match(await page.locator('#scopeChips').innerText(),/object =/);
+ await page.click('#scopeBtn');await page.click('#scopeReset');await page.click('#scopeBtn');
  await page.fill('#sessSearch','ORDERS');await page.waitForFunction(()=>document.querySelector('#sessMatch').textContent.includes('sessions'));
  await page.locator('#sessSearch').press('Enter');
  await page.locator('#treePanel').focus();await page.keyboard.press('ArrowRight');

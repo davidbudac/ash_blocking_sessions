@@ -215,10 +215,10 @@ test('a small hand-off chain lists each holder under its hub; a long convoy stay
 
 test('scope filters rebuild the lanes; an empty scope shows a message and recovers', () => {
   const r = render([f.row(0, { svc: 'a' }), f.row(10, { svc: 'b', sid: 21, serial: 210, module: 'OTHER' })]);
-  r.change('filterService', 'b');
+  r.window.ASH_LINKED.views.scope.keep('svc', 'b');
   assert.ok(lanes(r).sessions().has(key(21, 210)));
   assert.ok(!lanes(r).sessions().has(key(20, 200)));
-  r.change('filterModule', 'ORDERS');
+  r.window.ASH_LINKED.views.scope.keep('module', 'ORDERS');
   assert.match(r.get('lanes-view').innerHTML, /No matching waiter rows/);
   assert.deepEqual(plain(lanes(r).rows()), []);
   assert.equal(r.get('laneNote').textContent, '');

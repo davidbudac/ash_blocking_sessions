@@ -142,7 +142,7 @@ test('the selection bus mirrors report selection, dedupes by value and resets wi
   assert.deepEqual([sel.clearOne(), sel.clearOne(), sel.clearOne(), sel.clearOne(), sel.clearOne()], ['compare', 'focus', 'chain', 'range', null]);
   const before = linked(r).model();
   sel.state.collapsed.add('x'); sel.set({ focus: key(20, 200) }, 'test');
-  r.change('filterService', 'b');
+  r.window.ASH_LINKED.views.scope.keep('svc', 'b');
   assert.notEqual(linked(r).model(), before, 'model rebuilt for the new scope');
   assert.equal(linked(r).model().chains[0].rows, 1);
   assert.equal(sel.state.focus, null);

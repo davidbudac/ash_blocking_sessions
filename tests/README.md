@@ -59,7 +59,7 @@ selection bus (step 1 of `design/wait-chain-views/linked/HANDOFF.md`): convoy un
 hops, unknown-serial holders, ×N expansion and chain collapse, wait end reasons,
 release/abandon thresholds, cycles, RAC keys, holder activity, bus mirroring/reset, and the
 selection cards plus incident-brief evidence.
-`detail-sql.test.cjs` covers the `#labelPreset` session labels across views, the summary
+`detail-sql.test.cjs` covers the investigation toolbar (facets through `views.scope`, chips, shortcuts, segmented controls, the value menu markup), the `#labelPreset` session labels across views, the summary
 built from the linked chains, idle-holder / COMMIT wording limited to lock waits, the
 sample-detail tree table, and the SQL section through `views.sql`
 (`items/body/sqlFor/open`) with and without `meta.sqlInfo`, plus static emitter checks.

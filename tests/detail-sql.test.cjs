@@ -40,18 +40,53 @@ test('session label presets rename sessions in the timeline and the graph; empty
   assert.match(text(r.get('sampleTableWrap').innerHTML), /1:21,210 · waitsql/, 'the sample detail follows the preset');
 });
 
-test('one investigation panel holds scope, display, find and export; the key findings section is gone', () => {
+test('the sticky investigation toolbar holds scope, display, find and export; option selects become buttons', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../assets/template.html'), 'utf8');
-  const panel = html.slice(html.indexOf('<section id="investigation"'), html.indexOf('</section>', html.indexOf('<section id="investigation"')));
-  for (const id of ['scopeCount', 'filterContainer', 'filterService', 'filterModule', 'filterObject', 'filterSql', 'episodeSelect', 'scopeReset', 'episodeClear',
-    'colorBy', 'labelPreset', 'laneStack', 'topN', 'sessSearch', 'sessMatch', 'briefDownload', 'briefRedact', 'briefText', 'windowSqlBox'])
-    assert.match(panel, new RegExp('id="' + id + '"'), id);
-  assert.doesNotMatch(html, /id="kpis"|id="findings"|class="controls"|Key findings/);
+  const start = html.indexOf('<div id="investigation" class="tbar"'), bar = html.slice(start, html.indexOf('<div class="qs" id="shortcuts"', start));
+  for (const id of ['scopeBtn', 'displayBtn', 'exportBtn', 'scopePop', 'displayPop', 'exportPop', 'scopeChips', 'scopeCount', 'scopeFacets', 'scopeReset',
+    'colorBy', 'labelPreset', 'labelToks', 'laneStack', 'topN', 'sessSearch', 'sessMatch', 'briefDownload', 'briefRedact', 'briefText', 'windowSqlBox'])
+    assert.match(bar, new RegExp('id="' + id + '"'), id);
+  for (const id of ['colorBy', 'laneStack', 'topN', 'laneArrows', 'laneOrder', 'treeMode', 'graphMode', 'graphDepth', 'sqlSort'])
+    assert.match(html, new RegExp('<select id="' + id + '"[^>]*data-seg='), id + ' is drawn as segmented buttons');
+  assert.match(html, /id="episodeStrip"/);
+  assert.doesNotMatch(html, /id="kpis"|id="findings"|class="controls"|Key findings|id="filterModule"/);
   const r = render([W(0, 21, 10), W(10, 21, 10)]);
   assert.match(r.get('scopeCount').textContent, /^2 matching waiter rows of 2 · 1 contention episode$/);
   assert.match(r.get('windowSqlBox').innerHTML, /dba_hist_active_sess_history/);
-  r.change('filterModule', 'NOPE');
+  r.window.ASH_LINKED.views.scope.keep('module', 'NOPE');
   assert.match(r.get('scopeCount').textContent, /^0 matching .*Reset scope/);
+  assert.match(r.get('scopeChips').innerHTML, /module = <b>NOPE<\/b>/);
+});
+
+test('scope facets: several values per field, exclusion, counts under the other filters, chips and shortcuts', () => {
+  const rows = [0, 10].flatMap(t => [W(t, 21, 10, { module: 'A', ev: 'enq: TX - row lock contention' }), W(t, 22, 10, { module: 'B', ev: 'enq: TX - row lock contention' }),
+    W(t, 23, 30, { module: 'C', ev: 'buffer busy waits', wc: 'Concurrency' })]);
+  const r = render(rows), sc = r.window.ASH_LINKED.views.scope;
+  const mod = () => sc.facets().find(x => x.field === 'module').values;
+  assert.deepEqual(JSON.parse(JSON.stringify(mod().map(v => [v.v, v.n, v.sessions]))), [['A', 2, 1], ['B', 2, 1], ['C', 2, 1]]);
+  sc.keep('module', 'A'); sc.keep('module', 'B');
+  assert.match(r.get('scopeCount').textContent, /^4 matching/, 'any of the kept values');
+  assert.equal(mod().length, 3, "a facet's own filter does not hide its other values");
+  sc.exclude('ev', 'enq: TX - row lock contention');
+  assert.match(r.get('scopeCount').textContent, /^0 matching/);
+  assert.match(r.get('scopeChips').innerHTML, /wait event ≠/);
+  sc.clear();
+  const s = JSON.parse(JSON.stringify(sc.shortcuts()));
+  assert.deepEqual(s.map(x => x.id), ['root', 'peak', 'sql', 'locks', 'other', 'long']);
+  assert.match(s.find(x => x.id === 'locks').a, /4 of 6 rows/);
+  sc.run('locks');
+  assert.deepEqual(JSON.parse(JSON.stringify(sc.state())), { ev: { inc: ['enq: TX - row lock contention'], exc: [] } });
+  assert.match(r.get('scopeCount').textContent, /^4 matching/);
+  sc.run('locks');
+  assert.deepEqual(JSON.parse(JSON.stringify(sc.state())), {}, 'running it again clears it');
+  sc.run('root');
+  assert.ok(r.window.ASH_LINKED.selection.state.chain, 'the root-blocker shortcut isolates a chain');
+});
+
+test('values in the sample detail and the cards open the value menu', () => {
+  const r = render([W(0, 21, 10)]);
+  const html = r.get('sampleTableWrap').innerHTML;
+  for (const f of ['ev', 'obj', 'sqlId', 'user', 'module']) assert.match(html, new RegExp('class="fval"[^>]*data-fvf="' + f + '"'), f);
 });
 
 test('the header and the footer link to the project on GitHub', () => {

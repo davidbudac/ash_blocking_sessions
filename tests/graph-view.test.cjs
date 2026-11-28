@@ -238,7 +238,7 @@ test('narrow hosts move root labels to a header line; classic mode does no stabl
 
 test('an empty scope clears the graph and a scope reset brings it back', () => {
   const r = render(f.fanIn);
-  r.get('filterModule').value = 'NO_SUCH_MODULE'; r.get('filterModule').dispatch('change');
+  r.window.ASH_LINKED.views.scope.keep('module', 'NO_SUCH_MODULE');
   assert.match(r.get('graph-view').innerHTML, /No matching waiter rows/);
   assert.deepEqual(plain(G(r).rows()), []);
   r.get('scopeReset').dispatch('click');
